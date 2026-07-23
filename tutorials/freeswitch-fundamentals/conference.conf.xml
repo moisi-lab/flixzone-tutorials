@@ -1,0 +1,125 @@
+<configuration name="conference.conf" description="Audio Conference">
+  <advertise>
+    <!-- Advertise conference rooms via SIP SUBSCRIBE -->
+    <room name="3001@$${domain}" status="FreeSWITCH"/>
+  </advertise>
+
+  <caller-controls>
+    <!-- Default key bindings for participants -->
+    <group name="default">
+      <control action="mute" digits="0"/>
+      <control action="deaf mute" digits="*"/>
+      <control action="energy up" digits="9"/>
+      <control action="energy equ" digits="8"/>
+      <control action="energy dn" digits="7"/>
+      <control action="vol talk up" digits="3"/>
+      <control action="vol talk zero" digits="2"/>
+      <control action="vol talk dn" digits="1"/>
+      <control action="vol listen up" digits="6"/>
+      <control action="vol listen zero" digits="5"/>
+      <control action="vol listen dn" digits="4"/>
+      <control action="hangup" digits="#"/>
+    </group>
+
+    <!-- Moderator key bindings -->
+    <group name="moderator">
+      <control action="mute" digits="0"/>
+      <control action="deaf mute" digits="*"/>
+      <control action="hangup" digits="#"/>
+      <control action="lock" digits="*1"/>
+      <control action="mute non_moderator" digits="*5"/>
+      <control action="unmute non_moderator" digits="*6"/>
+      <control action="kick last" digits="*7"/>
+      <control action="transfer" digits="*9" data="1009 XML default"/>
+    </group>
+  </caller-controls>
+
+  <profiles>
+    <!-- Standard conference profile -->
+    <profile name="default">
+      <param name="domain" value="$${domain}"/>
+      <param name="rate" value="16000"/>
+      <param name="interval" value="20"/>
+      <param name="energy-level" value="100"/>
+
+      <!-- Comfort noise for silence -->
+      <param name="comfort-noise" value="true"/>
+
+      <!-- Sounds -->
+      <param name="muted-sound" value="conference/conf-muted.wav"/>
+      <param name="unmuted-sound" value="conference/conf-unmuted.wav"/>
+      <param name="alone-sound" value="conference/conf-alone.wav"/>
+      <param name="enter-sound" value="tone_stream://%(200,0,500,600,700)"/>
+      <param name="exit-sound" value="tone_stream://%(500,0,300,200,100,50,25)"/>
+      <param name="kicked-sound" value="conference/conf-kicked.wav"/>
+      <param name="locked-sound" value="conference/conf-locked.wav"/>
+      <param name="is-locked-sound" value="conference/conf-is-locked.wav"/>
+      <param name="is-unlocked-sound" value="conference/conf-is-unlocked.wav"/>
+      <param name="pin-sound" value="conference/conf-pin.wav"/>
+      <param name="bad-pin-sound" value="conference/conf-bad-pin.wav"/>
+
+      <!-- Controls -->
+      <param name="caller-controls" value="default"/>
+      <param name="moderator-controls" value="moderator"/>
+
+      <!-- Auto-record all conferences -->
+      <!-- <param name="auto-record"
+        value="/var/lib/freeswitch/recordings/conference/${conference_name}_${strftime(%Y%m%d-%H%M%S)}.wav"/> -->
+
+      <!-- Max members (0 = unlimited) -->
+      <param name="max-members" value="100"/>
+      <!-- Announce count of members when joining -->
+      <param name="announce-count" value="5"/>
+
+      <!-- Codec preferences -->
+      <param name="conference-flags"
+        value="wait-mod|audio-always|waste-bandwidth"/>
+    </profile>
+
+    <!-- PIN-protected conference profile -->
+    <profile name="secure">
+      <param name="domain" value="$${domain}"/>
+      <param name="rate" value="16000"/>
+      <param name="interval" value="20"/>
+      <param name="energy-level" value="100"/>
+      <param name="comfort-noise" value="true"/>
+
+      <!-- PIN required -->
+      <param name="pin" value="12345"/>
+      <param name="pin-retries" value="3"/>
+      <param name="pin-sound" value="conference/conf-pin.wav"/>
+      <param name="bad-pin-sound" value="conference/conf-bad-pin.wav"/>
+
+      <param name="enter-sound" value="tone_stream://%(200,0,500,600,700)"/>
+      <param name="exit-sound" value="tone_stream://%(500,0,300,200,100,50,25)"/>
+      <param name="caller-controls" value="default"/>
+      <param name="moderator-controls" value="moderator"/>
+      <param name="max-members" value="50"/>
+      <param name="conference-flags" value="wait-mod|audio-always"/>
+    </profile>
+
+    <!-- Webinar profile: listeners muted by default -->
+    <profile name="webinar">
+      <param name="domain" value="$${domain}"/>
+      <param name="rate" value="16000"/>
+      <param name="interval" value="20"/>
+      <param name="energy-level" value="100"/>
+      <param name="comfort-noise" value="true"/>
+
+      <param name="enter-sound" value="tone_stream://%(200,0,500,600,700)"/>
+      <param name="exit-sound" value="tone_stream://%(500,0,300,200,100,50,25)"/>
+
+      <param name="caller-controls" value="default"/>
+      <param name="moderator-controls" value="moderator"/>
+      <param name="max-members" value="500"/>
+
+      <!-- Members join muted -->
+      <param name="member-flags" value="mute"/>
+      <param name="conference-flags" value="wait-mod|audio-always"/>
+
+      <!-- Auto-record webinars -->
+      <param name="auto-record"
+        value="/var/lib/freeswitch/recordings/webinar/${conference_name}_${strftime(%Y%m%d-%H%M%S)}.wav"/>
+    </profile>
+  </profiles>
+</configuration>

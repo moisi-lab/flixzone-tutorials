@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="ISO-8859-1" ?>
+<scenario name="Basic SIP UAC">
+  <send retrans="500">
+    <![CDATA[
+      INVITE sip:test@sip.provider.com SIP/2.0
+      Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
+      From: <sip:youraccountname@yourdomain.com>;tag=[call_number]
+      To: <sip:test@sip.provider.com>
+      Call-ID: [call_id]
+      CSeq: 1 INVITE
+      Contact: <sip:[local_ip]:[local_port]>
+      Max-Forwards: 70
+      User-Agent: Test SIPp
+      Content-Length: 0
+    ]]>
+  </send>
+  <recv response="403" />
+</scenario>

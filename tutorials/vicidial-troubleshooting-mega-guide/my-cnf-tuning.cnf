@@ -1,0 +1,32 @@
+# MariaDB/MySQL tuning for ViciDial — edit /etc/my.cnf or /etc/my.cnf.d/server.cnf
+# Then: systemctl restart mariadb
+[mysqld]
+# === Memory Settings ===
+# key_buffer_size: up to 1/4 of total RAM for MyISAM indexes
+# For a 16GB server:
+key_buffer_size = 4G
+
+# innodb_buffer_pool_size: 50-70% of RAM if using InnoDB tables
+# ViciDial uses mostly MyISAM, so keep this moderate
+innodb_buffer_pool_size = 2G
+
+# query_cache: helps with repeated identical queries
+# Note: deprecated in MySQL 8.0, still works in MariaDB 10.x
+query_cache_size = 256M
+query_cache_type = 1
+query_cache_limit = 4M
+
+# === Connection Settings ===
+max_connections = 2000
+table_open_cache = 8192
+thread_cache_size = 128
+tmp_table_size = 256M
+max_heap_table_size = 256M
+
+# === Logging ===
+# Kill long-running queries from misbehaving report scripts
+max_statement_time = 300
+
+# === MyISAM Settings ===
+myisam_sort_buffer_size = 128M
+myisam_repair_threads = 1

@@ -1,0 +1,91 @@
+{
+  "info": "ViciPhone locked config - DO NOT EDIT",
+  "Accounts": [
+    {
+      "reg_server": "{{SIP_SERVER}}",
+      "reg_user": "{{EXTENSION}}",
+      "reg_password": "{{SIP_PASSWORD}}",
+      "reg_expires": 120,
+      "transport": "UDP",
+      "auth_user": "{{EXTENSION}}",
+      "display_name": "Agent {{EXTENSION}}",
+      "stun_server": "",
+      "outbound_proxy": "",
+      "audio_codecs": [
+        {
+          "name": "{{PRIMARY_CODEC}}",
+          "enabled": true
+        },
+        {
+          "name": "{{SECONDARY_CODEC}}",
+          "enabled": true
+        },
+        {
+          "name": "GSM",
+          "enabled": false
+        },
+        {
+          "name": "speex/8000",
+          "enabled": false
+        },
+        {
+          "name": "G.722",
+          "enabled": false
+        },
+        {
+          "name": "opus/48000",
+          "enabled": false
+        }
+      ],
+      "ptime": 20,
+      "answer_any": 0,
+      "auto_answer": 1,
+      "auto_answer_code": 200,
+      "auto_answer_delay_ms": 0,
+      "auto_answer_play_ring": 0
+    }
+  ],
+  "uaConf": {
+    "local_port": 0,
+    "rtp_port_min": 10000,
+    "rtp_port_max": 10100,
+    "log_messages": 0,
+    "srtp": "{{SRTP_MODE}}"
+  },
+  "frmMain": {
+    "hide_settings": true,
+    "hide_view": true,
+    "hide_tools": true,
+    "hide_help": false,
+    "always_on_top": false,
+    "start_minimized_to_tray": false,
+    "show_when_answering": true,
+    "show_when_making_call": false,
+    "window_width": location,
+    "window_height": 340,
+    "no_taskbar_button": false,
+    "no_tray_icon": false,
+    "hide_mouse_cursor_on_button": false,
+    "hide_main_menu": true,
+    "hide_statusbar": false,
+    "hide_dialpad": true,
+    "hide_call_panel": false,
+    "dial_combo_box_auto_complete": false
+  },
+  "frmContactPopup": {
+    "show_on_incoming": false,
+    "show_on_outgoing": false
+  },
+  "Logging": {
+    "log_to_file": true,
+    "log_flush": true,
+    "max_file_size_kb": 1024,
+    "log_rotate": 3
+  },
+  "Events": {
+    "on_registration_state": "{{EVENT_URL}}/event/registration",
+    "on_call_state": "{{EVENT_URL}}/event/call",
+    "on_app_start": "",
+    "on_app_end": ""
+  }
+}

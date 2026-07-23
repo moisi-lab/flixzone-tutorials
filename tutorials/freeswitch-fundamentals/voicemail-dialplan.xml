@@ -1,0 +1,32 @@
+<!-- Send to voicemail (internal — after no answer on bridge) -->
+<!-- This is already in the internal_extensions example above -->
+
+<!-- Check own voicemail: dial *98 -->
+<extension name="voicemail_check">
+  <condition field="destination_number" expression="^\*98$">
+    <action application="answer"/>
+    <action application="sleep" data="500"/>
+    <action application="voicemail"
+      data="check default $${domain}"/>
+  </condition>
+</extension>
+
+<!-- Leave voicemail directly for someone: dial *99 + extension -->
+<extension name="voicemail_leave">
+  <condition field="destination_number" expression="^\*99(\d{4})$">
+    <action application="answer"/>
+    <action application="sleep" data="500"/>
+    <action application="voicemail"
+      data="default $${domain} $1"/>
+  </condition>
+</extension>
+
+<!-- Check specific mailbox (for shared mailboxes): dial *97 + extension -->
+<extension name="voicemail_check_specific">
+  <condition field="destination_number" expression="^\*97(\d{4})$">
+    <action application="answer"/>
+    <action application="sleep" data="500"/>
+    <action application="voicemail"
+      data="check default $${domain} $1"/>
+  </condition>
+</extension>

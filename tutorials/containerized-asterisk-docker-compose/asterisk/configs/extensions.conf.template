@@ -1,0 +1,149 @@
+; =============================================================================
+; Dialplan - Containerized Asterisk
+; =============================================================================
+
+[general]
+static = yes
+writeprotect = no
+clearglobalvars = no
+
+[globals]
+; Voicemail context
+VM_CONTEXT = default
+; Ring time before voicemail (seconds)
+RING_TIMEOUT = 25
+; Company name for auto-attendant
+COMPANY_NAME = "Acme Corp"
+; ARI application name
+ARI_APP = autoattendant
+; External caller ID for outbound calls
+TRUNK_CID = "Main Line" <+15551234567>
+
+; =============================================================================
+; Internal Calls Context
+; =============================================================================
+[from-internal]
+; ---- Direct extension dialing (1001-1099) ----
+exten => _10XX,1,NoOp(Internal call to ${EXTEN})
+ same => n,Set(CALLERID(name)=${CALLERID(name)})
+ same => n,Dial(PJSIP/${EXTEN},${RING_TIMEOUT},tTkK)
+ same => n,GotoIf($["${DIALSTATUS}" = "BUSY"]?busy:unavail)
+ same => n(busy),VoiceMail(${EXTEN}@${VM_CONTEXT},b)
+ same => n,Hangup()
+ same => n(unavail),VoiceMail(${EXTEN}@${VM_CONTEXT},u)
+ same => n,Hangup()
+
+; ---- Ring group: Sales (ring all sales extensions) ----
+exten => 2001,1,NoOp(Ring Group: Sales)
+ same => n,Set(CALLERID(name)=${CALLERID(name)} [Sales])
+ same => n,Dial(PJSIP/1001&PJSIP/1002&PJSIP/1003,${RING_TIMEOUT},tTkK)
+ same => n,VoiceMail(2001@${VM_CONTEXT},u)
+ same => n,Hangup()
+
+; ---- Ring group: Support ----
+exten => 2002,1,NoOp(Ring Group: Support)
+ same => n,Set(CALLERID(name)=${CALLERID(name)} [Support])
+ same => n,Dial(PJSIP/1004&PJSIP/1005&PJSIP/1006,${RING_TIMEOUT},tTkK)
+ same => n,VoiceMail(2002@${VM_CONTEXT},u)
+ same => n,Hangup()
+
+; ---- Conference rooms (3001-3009) ----
+exten => _300X,1,NoOp(Conference Room ${EXTEN})
+ same => n,Answer()
+ same => n,ConfBridge(${EXTEN},default_bridge,default_user)
+ same => n,Hangup()
+
+; ---- Admin conference (3000 with admin profile) ----
+exten => 3000,1,NoOp(Admin Conference)
+ same => n,Answer()
+ same => n,ConfBridge(3000,default_bridge,admin_user)
+ same => n,Hangup()
+
+; ---- Voicemail access ----
+exten => *97,1,NoOp(Voicemail Access)
+ same => n,VoiceMailMain(${CALLERID(num)}@${VM_CONTEXT})
+ same => n,Hangup()
+
+; ---- Voicemail access (other mailbox) ----
+exten => *98,1,NoOp(Voicemail Access - Other Mailbox)
+ same => n,VoiceMailMain(@${VM_CONTEXT})
+ same => n,Hangup()
+
+; ---- Echo test ----
+exten => *43,1,NoOp(Echo Test)
+ same => n,Answer()
+ same => n,Playback(demo-echotest)
+ same => n,Echo()
+ same => n,Playback(demo-echodone)
+ same => n,Hangup()
+
+; ---- Speaking clock ----
+exten => *60,1,NoOp(Speaking Clock)
+ same => n,Answer()
+ same => n,SayUnixTime(,,IMp)
+ same => n,Hangup()
+
+; ---- Attended transfer ----
+exten => _*2.,1,NoOp(Attended Transfer to ${EXTEN:2})
+ same => n,Dial(PJSIP/${EXTEN:2},${RING_TIMEOUT},tTkK)
+ same => n,Hangup()
+
+; ---- Outbound calls via trunk ----
+; Dial 9 + number for outbound
+exten => _9.,1,NoOp(Outbound call to ${EXTEN:1})
+ same => n,Set(CALLERID(all)=${TRUNK_CID})
+ same => n,Dial(PJSIP/${EXTEN:1}@my-trunk,60,tTkK)
+ same => n,Hangup()
+
+; ---- ARI-controlled calls ----
+; Prefix with 7 to route to ARI application
+exten => _7.,1,NoOp(ARI Application for ${EXTEN:1})
+ same => n,Stasis(${ARI_APP},${EXTEN:1})
+ same => n,Hangup()
+
+; ---- Invalid extension ----
+exten => i,1,Playback(invalid)
+ same => n,Hangup()
+
+; =============================================================================
+; Inbound Calls Context (from SIP trunks)
+; =============================================================================
+[from-trunk]
+; ---- Main IVR ----
+exten => _X.,1,NoOp(Inbound call from ${CALLERID(num)} to ${EXTEN})
+ same => n,Answer()
+ same => n,Wait(1)
+ same => n,Set(TIMEOUT(response)=10)
+ same => n,Set(TIMEOUT(digit)=5)
+ same => n(ivr),Background(custom/welcome)
+ same => n,WaitExten(5)
+ same => n,Goto(ivr-timeout,s,1)
+
+; IVR option 1: Sales
+exten => 1,1,NoOp(IVR: Sales selected)
+ same => n,Playback(custom/transferring-sales)
+ same => n,Goto(from-internal,2001,1)
+
+; IVR option 2: Support
+exten => 2,1,NoOp(IVR: Support selected)
+ same => n,Playback(custom/transferring-support)
+ same => n,Goto(from-internal,2002,1)
+
+; IVR option 0: Operator
+exten => 0,1,NoOp(IVR: Operator selected)
+ same => n,Goto(from-internal,1001,1)
+
+; IVR timeout or invalid
+[ivr-timeout]
+exten => s,1,NoOp(IVR timeout - routing to reception)
+ same => n,Playback(custom/no-input)
+ same => n,Goto(from-internal,1001,1)
+
+; =============================================================================
+; Default Context (catch-all, drop unknown traffic)
+; =============================================================================
+[default]
+exten => _X.,1,NoOp(Dropping unrouted call to ${EXTEN} from ${CALLERID(num)})
+ same => n,Hangup(21)
+
+exten => _[a-z].,1,Hangup(21)

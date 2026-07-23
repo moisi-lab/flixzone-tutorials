@@ -1,0 +1,25 @@
+<configuration name="cdr_sqlite.conf" description="CDR SQLite">
+  <settings>
+    <param name="db-name" value="cdr"/>
+    <param name="db-table" value="cdr"/>
+    <param name="legs" value="a"/>
+    <param name="default-template" value="default"/>
+  </settings>
+
+  <templates>
+    <template name="default">
+      INSERT INTO cdr (
+        caller_id_name, caller_id_number, destination_number, context,
+        start_stamp, answer_stamp, end_stamp, duration, billsec,
+        hangup_cause, uuid, accountcode, read_codec, write_codec,
+        sip_hangup_disposition, network_addr
+      ) VALUES (
+        '${caller_id_name}', '${caller_id_number}', '${destination_number}',
+        '${context}', '${start_stamp}', '${answer_stamp}', '${end_stamp}',
+        '${duration}', '${billsec}', '${hangup_cause}', '${uuid}',
+        '${accountcode}', '${read_codec}', '${write_codec}',
+        '${sip_hangup_disposition}', '${network_addr}'
+      );
+    </template>
+  </templates>
+</configuration>

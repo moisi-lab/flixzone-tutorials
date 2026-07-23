@@ -1,0 +1,18 @@
+; =============================================================================
+; HTTP Server Configuration (for ARI and WebSocket)
+; =============================================================================
+
+[general]
+enabled = yes
+bindaddr = 0.0.0.0
+bindport = 8088
+; TLS is handled by Nginx reverse proxy
+; For direct TLS access, uncomment below:
+; tlsenable = yes
+; tlsbindaddr = 0.0.0.0:8089
+; tlscertfile = /etc/asterisk/certs/live/${DOMAIN}/fullchain.pem
+; tlsprivatekey = /etc/asterisk/certs/live/${DOMAIN}/privkey.pem
+prefix =
+sessionlimit = 100
+session_inactivity = 30000
+session_keep_alive = 15000

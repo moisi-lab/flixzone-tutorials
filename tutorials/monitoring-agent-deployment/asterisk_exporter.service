@@ -1,0 +1,19 @@
+[Unit]
+Description=Asterisk/ViciDial Prometheus Exporter
+After=network.target mariadb.service asterisk.service
+Wants=mariadb.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/asterisk_exporter/asterisk_exporter.py
+Restart=always
+RestartSec=10
+Environment=EXPORTER_PORT=9101
+Environment=MYSQL_HOST=localhost
+Environment=MYSQL_USER=DBUSER
+Environment=MYSQL_PASS=DBPASS
+Environment=MYSQL_DB=asterisk
+Environment=SERVER_LABEL=YOUR_SERVER_LABEL
+
+[Install]
+WantedBy=multi-user.target

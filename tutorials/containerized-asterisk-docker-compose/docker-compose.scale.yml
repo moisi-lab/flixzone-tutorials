@@ -1,0 +1,85 @@
+# docker-compose.scale.yml - Multi-instance Asterisk
+# Usage: docker compose -f docker-compose.scale.yml up -d --scale asterisk=3
+
+services:
+  asterisk:
+    build: ./asterisk
+    # NO ports mapping - Kamailio handles external traffic
+    networks:
+      - asterisk-net
+    environment:
+      - PJSIP_EXTERNAL_IP=${PJSIP_EXTERNAL_IP}
+      - DB_HOST=mariadb-primary
+      # Each instance gets unique name via Docker
+    volumes:
+      - ./asterisk/configs:/etc/asterisk/templates:ro
+      - recordings-nfs:/var/spool/asterisk/monitor
+    depends_on:
+      - mariadb-primary
+      - redis
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+
+  kamailio:
+    image: kamailio/kamailio:latest
+    ports:
+      - "5060:5060/udp"
+      - "5060:5060/tcp"
+      - "5061:5061/tcp"
+    volumes:
+      - ./kamailio/kamailio.cfg:/etc/kamailio/kamailio.cfg:ro
+    networks:
+      - asterisk-net
+
+  mariadb-primary:
+    image: mariadb:11.4
+    environment:
+      - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
+      - MARIADB_DATABASE=${DB_NAME}
+      - MARIADB_USER=${DB_USER}
+      - MARIADB_PASSWORD=${DB_PASSWORD}
+      - MARIADB_REPLICATION_MODE=master
+    volumes:
+      - mariadb-primary-data:/var/lib/mysql
+    networks:
+      - asterisk-net
+
+  mariadb-replica:
+    image: mariadb:11.4
+    environment:
+      - MARIADB_REPLICATION_MODE=slave
+      - MARIADB_MASTER_HOST=mariadb-primary
+      - MARIADB_MASTER_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
+    volumes:
+      - mariadb-replica-data:/var/lib/mysql
+    depends_on:
+      - mariadb-primary
+    networks:
+      - asterisk-net
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass ${REDIS_PASSWORD} --appendonly yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - asterisk-net
+
+volumes:
+  mariadb-primary-data:
+  mariadb-replica-data:
+  redis-data:
+  recordings-nfs:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: "addr=NFS_SERVER_IP,nolock,soft,rw"
+      device: ":/exports/asterisk-recordings"
+
+networks:
+  asterisk-net:
+    driver: bridge

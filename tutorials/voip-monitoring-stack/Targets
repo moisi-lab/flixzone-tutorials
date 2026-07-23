@@ -1,0 +1,56 @@
+*** Targets ***
+
+probe = FPing
+
+menu = Top
+title = VoIP Monitoring - Network Latency
+remark = Centralized latency monitoring for all SIP servers and providers
+
+# ─────────────────────────────────────────────────
+# VoIP Servers
+# ─────────────────────────────────────────────────
++ VoIP_Servers
+menu = VoIP Servers
+title = VoIP Servers
+
+++ server_1
+menu = Server 1 (Primary)
+title = VoIP Server 1 - YOUR_VOIP_SERVER_1_IP
+host = YOUR_VOIP_SERVER_1_IP
+
+++ server_2
+menu = Server 2 (Secondary)
+title = VoIP Server 2 - YOUR_VOIP_SERVER_2_IP
+host = YOUR_VOIP_SERVER_2_IP
+
+++ server_3
+menu = Server 3 (Tertiary)
+title = VoIP Server 3 - YOUR_VOIP_SERVER_3_IP
+host = YOUR_VOIP_SERVER_3_IP
+
+++ server_4
+menu = Server 4 (Quaternary)
+title = VoIP Server 4 - YOUR_VOIP_SERVER_4_IP
+host = YOUR_VOIP_SERVER_4_IP
+
+# ─────────────────────────────────────────────────
+# SIP Providers
+# ─────────────────────────────────────────────────
++ SIP_Providers
+menu = SIP Providers
+title = SIP Provider Latency
+
+++ provider_primary
+menu = Primary Inbound
+title = Primary Inbound Provider - YOUR_SIP_PROVIDER_1_IP
+host = YOUR_SIP_PROVIDER_1_IP
+
+++ provider_outbound
+menu = Outbound
+title = Outbound Provider - YOUR_SIP_PROVIDER_2_IP
+host = YOUR_SIP_PROVIDER_2_IP
+
+++ provider_backup
+menu = Backup Trunk
+title = Backup Trunk Provider - YOUR_SIP_PROVIDER_3_IP
+host = YOUR_SIP_PROVIDER_3_IP

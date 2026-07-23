@@ -1,0 +1,165 @@
+<configuration name="ivr.conf" description="IVR Menus">
+  <menus>
+
+    <!-- ============================================ -->
+    <!-- MAIN MENU (Level 1)                          -->
+    <!-- ============================================ -->
+    <menu name="main_ivr"
+          greet-long="ivr/ivr-welcome_to_our_company.wav"
+          greet-short="ivr/ivr-please_make_selection.wav"
+          invalid-sound="ivr/ivr-that_was_an_invalid_entry.wav"
+          exit-sound="voicemail/vm-goodbye.wav"
+          confirm-macro=""
+          confirm-key=""
+          tts-engine=""
+          tts-voice=""
+          confirm-attempts="3"
+          timeout="10000"
+          inter-digit-timeout="2000"
+          max-failures="3"
+          max-timeouts="3"
+          digit-len="1">
+
+      <!-- Press 1 for Sales -->
+      <entry action="menu-exec-app"
+             digits="1"
+             param="transfer 9001 XML default"/>
+
+      <!-- Press 2 for Support -->
+      <entry action="menu-exec-app"
+             digits="2"
+             param="transfer 9002 XML default"/>
+
+      <!-- Press 3 for Billing -->
+      <entry action="menu-sub"
+             digits="3"
+             param="billing_ivr"/>
+
+      <!-- Press 4 for Company Directory -->
+      <entry action="menu-exec-app"
+             digits="4"
+             param="transfer 411 XML default"/>
+
+      <!-- Press 0 for Operator -->
+      <entry action="menu-exec-app"
+             digits="0"
+             param="transfer 1009 XML default"/>
+
+      <!-- Press * to repeat -->
+      <entry action="menu-top"
+             digits="*"/>
+
+    </menu>
+
+    <!-- ============================================ -->
+    <!-- BILLING SUBMENU (Level 2)                    -->
+    <!-- ============================================ -->
+    <menu name="billing_ivr"
+          greet-long="ivr/ivr-billing_menu.wav"
+          greet-short="ivr/ivr-please_make_selection.wav"
+          invalid-sound="ivr/ivr-that_was_an_invalid_entry.wav"
+          exit-sound="voicemail/vm-goodbye.wav"
+          timeout="10000"
+          inter-digit-timeout="2000"
+          max-failures="3"
+          max-timeouts="3"
+          digit-len="1">
+
+      <!-- Press 1 for Account Balance -->
+      <entry action="menu-exec-app"
+             digits="1"
+             param="transfer 8001 XML default"/>
+
+      <!-- Press 2 for Payment -->
+      <entry action="menu-exec-app"
+             digits="2"
+             param="transfer 8002 XML default"/>
+
+      <!-- Press 3 for Billing Agent -->
+      <entry action="menu-exec-app"
+             digits="3"
+             param="transfer 1007 XML default"/>
+
+      <!-- Press 9 to go back to main menu -->
+      <entry action="menu-back"
+             digits="9"/>
+
+      <!-- Press 0 for Operator -->
+      <entry action="menu-exec-app"
+             digits="0"
+             param="transfer 1009 XML default"/>
+
+    </menu>
+
+    <!-- ============================================ -->
+    <!-- SUPPORT SUBMENU (Level 2)                    -->
+    <!-- ============================================ -->
+    <menu name="support_ivr"
+          greet-long="ivr/ivr-support_menu.wav"
+          greet-short="ivr/ivr-please_make_selection.wav"
+          invalid-sound="ivr/ivr-that_was_an_invalid_entry.wav"
+          exit-sound="voicemail/vm-goodbye.wav"
+          timeout="10000"
+          inter-digit-timeout="2000"
+          max-failures="3"
+          max-timeouts="3"
+          digit-len="1">
+
+      <!-- Press 1 for Technical Support -->
+      <entry action="menu-sub"
+             digits="1"
+             param="tech_support_ivr"/>
+
+      <!-- Press 2 for General Inquiries -->
+      <entry action="menu-exec-app"
+             digits="2"
+             param="transfer 1005 XML default"/>
+
+      <!-- Press 9 to go back -->
+      <entry action="menu-back"
+             digits="9"/>
+
+    </menu>
+
+    <!-- ============================================ -->
+    <!-- TECH SUPPORT (Level 3)                       -->
+    <!-- ============================================ -->
+    <menu name="tech_support_ivr"
+          greet-long="ivr/ivr-tech_support_menu.wav"
+          greet-short="ivr/ivr-please_make_selection.wav"
+          invalid-sound="ivr/ivr-that_was_an_invalid_entry.wav"
+          exit-sound="voicemail/vm-goodbye.wav"
+          timeout="10000"
+          inter-digit-timeout="2000"
+          max-failures="3"
+          max-timeouts="3"
+          digit-len="1">
+
+      <!-- Press 1 for Internet Issues -->
+      <entry action="menu-exec-app"
+             digits="1"
+             param="transfer 1004 XML default"/>
+
+      <!-- Press 2 for Phone/VoIP Issues -->
+      <entry action="menu-exec-app"
+             digits="2"
+             param="transfer 1005 XML default"/>
+
+      <!-- Press 3 for Email Issues -->
+      <entry action="menu-exec-app"
+             digits="3"
+             param="transfer 1006 XML default"/>
+
+      <!-- Press 9 to go back -->
+      <entry action="menu-back"
+             digits="9"/>
+
+      <!-- Press 0 for Operator -->
+      <entry action="menu-exec-app"
+             digits="0"
+             param="transfer 1009 XML default"/>
+
+    </menu>
+
+  </menus>
+</configuration>

@@ -1,0 +1,26 @@
+# /etc/promtail/promtail.yml (on each server)
+server:
+  http_listen_port: 9080
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://10.0.0.2:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: asterisk
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: asterisk
+          host: vici-dial1
+          __path__: /var/log/asterisk/messages
+
+  - job_name: astguiclient
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: astguiclient
+          host: vici-dial1
+          __path__: /var/log/astguiclient/*.log

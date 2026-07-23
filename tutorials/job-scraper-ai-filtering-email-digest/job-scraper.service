@@ -1,0 +1,23 @@
+[Unit]
+Description=Job Scraper - Daily AI-Powered Job Digest
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/job-scraper/scraper.py
+WorkingDirectory=/opt/job-scraper
+Environment="PYTHONUNBUFFERED=1"
+
+# Resource limits (prevent runaway processes)
+MemoryMax=512M
+CPUQuota=50%
+TimeoutStartSec=600
+
+# Logging to journald (in addition to the file log)
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=job-scraper
+
+[Install]
+WantedBy=multi-user.target

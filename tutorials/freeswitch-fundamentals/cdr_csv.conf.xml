@@ -1,0 +1,20 @@
+<configuration name="cdr_csv.conf" description="CDR CSV Format">
+  <settings>
+    <!-- Master CSV file for all calls -->
+    <param name="default-template" value="default"/>
+
+    <!-- Rotate log file when it reaches this size (bytes) -->
+    <param name="rotate-on-hup" value="true"/>
+
+    <!-- Legs: a-leg only, b-leg only, or both -->
+    <param name="legs" value="a"/>
+  </settings>
+
+  <templates>
+    <!-- Default template — one line per call -->
+    <template name="default">"${caller_id_name}","${caller_id_number}","${destination_number}","${context}","${start_stamp}","${answer_stamp}","${end_stamp}","${duration}","${billsec}","${hangup_cause}","${uuid}","${accountcode}","${read_codec}","${write_codec}","${sip_hangup_disposition}","${sip_from_uri}","${sip_to_uri}"</template>
+
+    <!-- Detailed template with more fields -->
+    <template name="detailed">"${caller_id_name}","${caller_id_number}","${destination_number}","${context}","${start_stamp}","${answer_stamp}","${end_stamp}","${progress_stamp}","${progress_media_stamp}","${duration}","${billsec}","${hangup_cause}","${uuid}","${bleg_uuid}","${accountcode}","${read_codec}","${write_codec}","${sip_hangup_disposition}","${endpoint_disposition}","${sip_from_uri}","${sip_to_uri}","${sip_call_id}","${network_addr}","${bridge_channel}","${last_app}","${last_arg}"</template>
+  </templates>
+</configuration>

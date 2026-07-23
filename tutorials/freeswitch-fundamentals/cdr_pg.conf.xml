@@ -1,0 +1,33 @@
+<configuration name="cdr_pg.conf" description="CDR PostgreSQL">
+  <settings>
+    <param name="host" value="127.0.0.1"/>
+    <param name="port" value="5432"/>
+    <param name="dbname" value="freeswitch_cdr"/>
+    <param name="user" value="freeswitch"/>
+    <param name="password" value="YOUR_DB_PASSWORD"/>
+    <param name="legs" value="a"/>
+    <param name="default-template" value="default"/>
+    <!-- Log errors to file if DB is unavailable -->
+    <param name="spool-format" value="csv"/>
+    <param name="log-dir" value="/var/log/freeswitch/cdr-pg-errors"/>
+  </settings>
+
+  <templates>
+    <template name="default">
+      INSERT INTO cdr (
+        caller_id_name, caller_id_number, destination_number, context,
+        start_stamp, answer_stamp, end_stamp, duration, billsec,
+        hangup_cause, uuid, accountcode, read_codec, write_codec,
+        sip_hangup_disposition, network_addr
+      ) VALUES (
+        '${caller_id_name}', '${caller_id_number}', '${destination_number}',
+        '${context}',
+        to_timestamp(${start_epoch}), to_timestamp(${answer_epoch}),
+        to_timestamp(${end_epoch}),
+        ${duration}, ${billsec}, '${hangup_cause}', '${uuid}',
+        '${accountcode}', '${read_codec}', '${write_codec}',
+        '${sip_hangup_disposition}', '${network_addr}'
+      );
+    </template>
+  </templates>
+</configuration>

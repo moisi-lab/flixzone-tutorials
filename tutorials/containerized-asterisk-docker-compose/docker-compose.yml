@@ -1,0 +1,361 @@
+# =============================================================================
+# Asterisk Production Stack - Docker Compose
+# =============================================================================
+# Usage:
+#   docker compose up -d          # Start all services
+#   docker compose logs -f        # Follow all logs
+#   docker compose exec asterisk asterisk -rvvv   # Asterisk CLI
+#   docker compose down           # Stop all services
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Asterisk PBX
+  # ---------------------------------------------------------------------------
+  asterisk:
+    build:
+      context: ./asterisk
+      dockerfile: Dockerfile
+    container_name: asterisk
+    restart: unless-stopped
+    # For production with real SIP trunks, host networking is often simplest.
+    # See Section 7 for detailed discussion of networking modes.
+    # Option A: Bridge networking (more isolated, more complex NAT config)
+    networks:
+      - asterisk-net
+    ports:
+      # SIP signaling
+      - "5060:5060/udp"
+      - "5060:5060/tcp"
+      - "5061:5061/tcp"
+      # AMI (restrict to localhost in production)
+      - "127.0.0.1:5038:5038/tcp"
+      # ARI HTTP (proxied through Nginx, but expose for internal access)
+      - "127.0.0.1:8088:8088/tcp"
+      # RTP media - this is a LARGE range
+      # See Section 7 for why this is necessary and how to minimize it
+      - "10000-20000:10000-20000/udp"
+    # Option B: Host networking (uncomment below, comment out ports above)
+    # network_mode: host
+    environment:
+      - TZ=${TZ:-UTC}
+      - PJSIP_EXTERNAL_IP=${PJSIP_EXTERNAL_IP}
+      - DOMAIN=${DOMAIN}
+      - SIP_DEFAULT_PASSWORD=${SIP_DEFAULT_PASSWORD}
+      - SIP_REALM=${SIP_REALM:-${DOMAIN}}
+      - RTP_PORT_START=${RTP_PORT_START:-10000}
+      - RTP_PORT_END=${RTP_PORT_END:-20000}
+      - DB_HOST=${DB_HOST:-mariadb}
+      - DB_PORT=${DB_PORT:-3306}
+      - DB_NAME=${DB_NAME:-asterisk}
+      - DB_USER=${DB_USER:-asterisk}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - ARI_USERNAME=${ARI_USERNAME:-ari_user}
+      - ARI_PASSWORD=${ARI_PASSWORD}
+      - AMI_USERNAME=${AMI_USERNAME:-ami_admin}
+      - AMI_PASSWORD=${AMI_PASSWORD}
+    volumes:
+      # Configuration templates (processed by entrypoint)
+      - ./asterisk/configs:/etc/asterisk/templates:ro
+      # Static configs (not templated)
+      - ./asterisk/configs/modules.conf:/etc/asterisk/modules.conf:ro
+      - ./asterisk/configs/rtp.conf:/etc/asterisk/rtp.conf:ro
+      - ./asterisk/configs/cdr.conf:/etc/asterisk/cdr.conf:ro
+      # ODBC configuration template
+      - ./asterisk/configs/odbc.ini.template:/etc/odbc.ini.template:ro
+      # Persistent data
+      - recordings:/var/spool/asterisk/monitor
+      - voicemail:/var/spool/asterisk/voicemail
+      - asterisk-logs:/var/log/asterisk
+      # Custom sounds
+      - ./asterisk/sounds/custom:/var/lib/asterisk/sounds/custom:ro
+      # TLS certificates (shared with Nginx/Certbot)
+      - certs:/etc/asterisk/certs:ro
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+      core:
+        soft: -1
+        hard: -1
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "asterisk", "-rx", "core show version"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ---------------------------------------------------------------------------
+  # MariaDB - CDR, Realtime Config, Voicemail
+  # ---------------------------------------------------------------------------
+  mariadb:
+    image: mariadb:11.4
+    container_name: asterisk-mariadb
+    restart: unless-stopped
+    networks:
+      - asterisk-net
+    # Do NOT expose port externally in production
+    # Uncomment only for debugging:
+    # ports:
+    #   - "127.0.0.1:3306:3306/tcp"
+    environment:
+      - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
+      - MARIADB_DATABASE=${DB_NAME:-asterisk}
+      - MARIADB_USER=${DB_USER:-asterisk}
+      - MARIADB_PASSWORD=${DB_PASSWORD}
+      - TZ=${TZ:-UTC}
+    volumes:
+      - mariadb-data:/var/lib/mysql
+      - ./mariadb/init:/docker-entrypoint-initdb.d:ro
+    command: >
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --max-connections=200
+      --innodb-buffer-pool-size=256M
+      --innodb-log-file-size=64M
+      --max-allowed-packet=64M
+      --slow-query-log=1
+      --slow-query-log-file=/var/lib/mysql/slow.log
+      --long-query-time=2
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------------------
+  # Redis - ARI State, Session Cache
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: asterisk-redis
+    restart: unless-stopped
+    networks:
+      - asterisk-net
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD}
+      --maxmemory 128mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --appendfsync everysec
+    volumes:
+      - redis-data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------------------
+  # Nginx - Reverse Proxy, TLS Termination, WebSocket Proxy
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: asterisk-nginx
+    restart: unless-stopped
+    networks:
+      - asterisk-net
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+    environment:
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - certs:/etc/nginx/certs:ro
+      - certbot-webroot:/var/www/certbot:ro
+    depends_on:
+      - asterisk
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------------------
+  # Certbot - Let's Encrypt Certificate Management
+  # ---------------------------------------------------------------------------
+  certbot:
+    image: certbot/certbot:latest
+    container_name: asterisk-certbot
+    restart: unless-stopped
+    volumes:
+      - certs:/etc/letsencrypt
+      - certbot-webroot:/var/www/certbot
+    # Check for renewal twice daily (standard recommendation)
+    entrypoint: /bin/sh -c "trap exit TERM; while :; do certbot renew --quiet; sleep 12h & wait $${!}; done"
+    depends_on:
+      - nginx
+
+  # ---------------------------------------------------------------------------
+  # Coturn - TURN/STUN Server for WebRTC NAT Traversal
+  # ---------------------------------------------------------------------------
+  coturn:
+    image: coturn/coturn:latest
+    container_name: asterisk-coturn
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./coturn/turnserver.conf:/etc/turnserver.conf:ro
+      - certs:/etc/certs:ro
+    command: ["-c", "/etc/turnserver.conf"]
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------------------
+  # ARI Application - Auto-Attendant
+  # ---------------------------------------------------------------------------
+  ari-app:
+    build:
+      context: ./ari-app
+      dockerfile: Dockerfile
+    container_name: asterisk-ari-app
+    restart: unless-stopped
+    networks:
+      - asterisk-net
+    environment:
+      - ARI_URL=http://asterisk:8088
+      - ARI_USERNAME=${ARI_USERNAME}
+      - ARI_PASSWORD=${ARI_PASSWORD}
+      - ARI_APP=autoattendant
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+    depends_on:
+      asterisk:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  # ---------------------------------------------------------------------------
+  # Promtail - Log Shipping to Loki
+  # ---------------------------------------------------------------------------
+  promtail:
+    image: grafana/promtail:latest
+    container_name: asterisk-promtail
+    restart: unless-stopped
+    networks:
+      - asterisk-net
+    volumes:
+      - asterisk-logs:/var/log/asterisk:ro
+      - ./promtail/config.yml:/etc/promtail/config.yml:ro
+    command: -config.file=/etc/promtail/config.yml
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 128M
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  asterisk-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.25.0.0/24
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  mariadb-data:
+    driver: local
+  redis-data:
+    driver: local
+  recordings:
+    driver: local
+    driver_opts:
+      type: none
+      device: /opt/asterisk-docker/data/recordings
+      o: bind
+  voicemail:
+    driver: local
+    driver_opts:
+      type: none
+      device: /opt/asterisk-docker/data/voicemail
+      o: bind
+  asterisk-logs:
+    driver: local
+    driver_opts:
+      type: none
+      device: /opt/asterisk-docker/data/logs
+      o: bind
+  certs:
+    driver: local
+    driver_opts:
+      type: none
+      device: /opt/asterisk-docker/data/certs
+      o: bind
+  certbot-webroot:
+    driver: local

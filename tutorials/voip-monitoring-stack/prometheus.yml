@@ -1,0 +1,151 @@
+global:
+  scrape_interval: 15s       # How often to pull metrics from targets
+  evaluation_interval: 15s   # How often to evaluate alert rules
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers: []
+  # If you add Alertmanager later:
+  # alertmanagers:
+  #   - static_configs:
+  #       - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # ─── Prometheus self-monitoring ───
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # ─── Blackbox Exporter self-metrics ───
+  - job_name: "blackbox"
+    static_configs:
+      - targets: ["blackbox-exporter:9115"]
+
+  # ─── heplify-server metrics (SIP packet rates, DB writes) ───
+  - job_name: "heplify-server"
+    static_configs:
+      - targets: ["heplify-server:9096"]
+
+  # ─── Node Exporter (system metrics per server) ────────────
+  # Each target is a VoIP server running node_exporter on :9100.
+  # Labels let you filter/group by server name in Grafana.
+  - job_name: "node"
+    static_configs:
+      - targets: ["YOUR_VOIP_SERVER_1_IP:9100"]
+        labels:
+          server: "voip-server-1"
+          alias: "primary"
+      - targets: ["YOUR_VOIP_SERVER_2_IP:9100"]
+        labels:
+          server: "voip-server-2"
+          alias: "secondary"
+      - targets: ["YOUR_VOIP_SERVER_3_IP:9100"]
+        labels:
+          server: "voip-server-3"
+          alias: "tertiary"
+      - targets: ["YOUR_VOIP_SERVER_4_IP:9100"]
+        labels:
+          server: "voip-server-4"
+          alias: "quaternary"
+
+  # ─── Asterisk Exporter (VoIP-specific metrics per server) ─
+  # Custom Python exporter that queries Asterisk AMI and
+  # ViciDial/CDR MySQL for SIP peer status, active calls,
+  # agent states, RTP quality, codecs, and more.
+  - job_name: "asterisk"
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["YOUR_VOIP_SERVER_1_IP:9101"]
+        labels:
+          server: "voip-server-1"
+          alias: "primary"
+      - targets: ["YOUR_VOIP_SERVER_2_IP:9101"]
+        labels:
+          server: "voip-server-2"
+          alias: "secondary"
+      - targets: ["YOUR_VOIP_SERVER_3_IP:9101"]
+        labels:
+          server: "voip-server-3"
+          alias: "tertiary"
+      - targets: ["YOUR_VOIP_SERVER_4_IP:9101"]
+        labels:
+          server: "voip-server-4"
+          alias: "quaternary"
+
+  # ─── Blackbox: ICMP ping to all servers and SIP providers ─
+  # Tests basic reachability. Alert if any target is down for 5 min.
+  - job_name: "blackbox_icmp"
+    metrics_path: /probe
+    params:
+      module: [icmp]
+    static_configs:
+      - targets:
+          - YOUR_VOIP_SERVER_1_IP
+          - YOUR_VOIP_SERVER_2_IP
+          - YOUR_VOIP_SERVER_3_IP
+          - YOUR_VOIP_SERVER_4_IP
+          - YOUR_SIP_PROVIDER_1_IP    # e.g., primary inbound provider
+          - YOUR_SIP_PROVIDER_2_IP    # e.g., outbound provider
+          - YOUR_SIP_PROVIDER_3_IP    # e.g., backup trunk
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # ─── Blackbox: TCP probe SIP port 5060 ────────────────────
+  # Verifies SIP providers are accepting connections on :5060.
+  # More specific than ICMP -- detects SIP service crashes
+  # even when the host is still pingable.
+  - job_name: "blackbox_sip_tcp"
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    static_configs:
+      - targets:
+          - YOUR_SIP_PROVIDER_1_IP:5060
+          - YOUR_SIP_PROVIDER_2_IP:5060
+          - YOUR_SIP_PROVIDER_3_IP:5060
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # ─── Blackbox: HTTP probe VoIP web interfaces ─────────────
+  # Checks that web UIs (ViciDial admin, FreePBX, etc.) respond.
+  # Accepts 200, 301, 302, 401, 403 as "up" (login pages return 401/403).
+  - job_name: "blackbox_http"
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://YOUR_VOIP_SERVER_1_IP/vicidial/
+        labels:
+          server: "voip-server-1"
+      - targets:
+          - http://YOUR_VOIP_SERVER_2_IP/vicidial/
+        labels:
+          server: "voip-server-2"
+      - targets:
+          - http://YOUR_VOIP_SERVER_3_IP/vicidial/
+        labels:
+          server: "voip-server-3"
+      - targets:
+          - http://YOUR_VOIP_SERVER_4_IP/vicidial/
+        labels:
+          server: "voip-server-4"
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115

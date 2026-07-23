@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Call Monitor Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+        /* ========== CSS Reset & Variables ========== */
+        :root {
+            --bg-primary: #0f1117;
+            --bg-secondary: #1a1d27;
+            --bg-tertiary: #252836;
+            --bg-hover: #2d3042;
+            --text-primary: #e4e6eb;
+            --text-secondary: #8b8fa3;
+            --text-muted: #5d6177;
+            --accent-blue: #4a9eff;
+            --accent-green: #2ecc71;
+            --accent-yellow: #f39c12;
+            --accent-red: #e74c3c;
+            --accent-orange: #e67e22;
+            --accent-purple: #9b59b6;
+            --border-color: #2d3042;
+            --shadow: 0 2px 8px rgba(0,0,0,0.3);
+            --radius: 8px;
+            --radius-lg: 12px;
+            --transition: 0.2s ease;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+                         'Helvetica Neue', Arial, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ========== Layout ========== */
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header h1 {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .header h1 span {
+            color: var(--accent-blue);
+        }
+
+        .header-stats {
+            display: flex;
+            gap: 20px;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .header-stats .stat-value {
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-left: 4px;
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+        }
+
+        .connection-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-red);
+        }
+
+        .connection-dot.connected {
+            background: var(--accent-green);
+            box-shadow: 0 0 6px var(--accent-green);
+        }
+
+        .main-layout {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            grid-template-rows: auto 1fr;
+            height: calc(100vh - 53px);
+            gap: 0;
+        }
+
+        /* ========== Alert Banner ========== */
+        .alert-banner {
+            grid-column: 1 / -1;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 0;
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease, padding 0.3s ease;
+        }
+
+        .alert-banner.visible {
+            max-height: 200px;
+            padding: 8px 24px;
+        }
+
+        .alert-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 16px;
+            border-radius: var(--radius);
+            margin-bottom: 4px;
+            font-size: 13px;
+            animation: alertPulse 2s ease-in-out;
+        }
+
+        .alert-item.warning { background: rgba(243, 156, 18, 0.15); border-left: 3px solid var(--accent-yellow); }
+        .alert-item.urgent { background: rgba(230, 126, 34, 0.15); border-left: 3px solid var(--accent-orange); }
+        .alert-item.critical { background: rgba(231, 76, 60, 0.15); border-left: 3px solid var(--accent-red); }
+
+        @keyframes alertPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .alert-level-badge {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 2px 8px;
+            border-radius: 4px;
+            white-space: nowrap;
+        }
+
+        .alert-level-badge.warning { background: var(--accent-yellow); color: #000; }
+        .alert-level-badge.urgent { background: var(--accent-orange); color: #fff; }
+        .alert-level-badge.critical { background: var(--accent-red); color: #fff; }
+
+        .alert-dismiss {
+            margin-left: auto;
+            cursor: pointer;
+            color: var(--text-muted);
+            font-size: 16px;
+        }
+
+        .alert-dismiss:hover { color: var(--text-primary); }
+
+        /* ========== Sidebar — Active Calls ========== */
+        .sidebar {
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            overflow-y: auto;
+            padding: 16px;
+        }
+
+        .sidebar-header {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .call-count {
+            background: var(--accent-blue);
+            color: #fff;
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+
+        .call-card {
+            background: var(--bg-tertiary);
+            border-radius: var(--radius);
+            padding: 12px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all var(--transition);
+        }
+
+        .call-card:hover { background: var(--bg-hover); }
+
+        .call-card.selected {
+            border-color: var(--accent-blue);
+            background: rgba(74, 158, 255, 0.08);
+        }
+
+        .call-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .call-agent {
+            font-size: 14px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 180px;
+        }
+
+        .call-duration {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: 'SF Mono', 'Fira Code', monospace;
+        }
+
+        .call-meta {
+            display: flex;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        .sentiment-indicator {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .sentiment-bar {
+            width: 100%;
+            height: 4px;
+            background: var(--bg-primary);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .sentiment-bar-fill {
+            height: 100%;
+            border-radius: 2px;
+            transition: width 0.5s ease, background 0.5s ease;
+        }
+
+        .sentiment-value {
+            font-size: 12px;
+            font-weight: 600;
+            font-family: 'SF Mono', 'Fira Code', monospace;
+            min-width: 40px;
+            text-align: right;
+        }
+
+        .no-calls {
+            text-align: center;
+            color: var(--text-muted);
+            padding: 40px 20px;
+            font-size: 14px;
+        }
+
+        /* ========== Main Content ========== */
+        .content {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .content-header {
+            padding: 16px 24px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .content-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .content-tabs {
+            display: flex;
+            gap: 4px;
+        }
+
+        .tab-btn {
+            padding: 6px 14px;
+            font-size: 12px;
+            background: none;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all var(--transition);
+        }
+
+        .tab-btn:hover { background: var(--bg-hover); }
+        .tab-btn.active { background: var(--accent-blue); color: #fff; border-color: var(--accent-blue); }
+
+        /* ========== Transcript View ========== */
+        .transcript-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 24px;
+        }
+
+        .transcript-entry {
+            display: flex;
+            gap: 12px;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(45, 48, 66, 0.5);
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .transcript-time {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-family: 'SF Mono', 'Fira Code', monospace;
+            min-width: 50px;
+            padding-top: 2px;
+        }
+
+        .transcript-speaker {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 2px 8px;
+            border-radius: 4px;
+            min-width: 60px;
+            text-align: center;
+            align-self: flex-start;
+        }
+
+        .transcript-speaker.agent { background: rgba(74, 158, 255, 0.2); color: var(--accent-blue); }
+        .transcript-speaker.caller { background: rgba(155, 89, 182, 0.2); color: var(--accent-purple); }
+        .transcript-speaker.unknown { background: rgba(139, 143, 163, 0.2); color: var(--text-secondary); }
+
+        .transcript-text {
+            flex: 1;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .transcript-sentiment {
+            min-width: 36px;
+            text-align: center;
+            font-size: 18px;
+            align-self: flex-start;
+        }
+
+        .keyword-highlight {
+            background: rgba(231, 76, 60, 0.25);
+            color: var(--accent-red);
+            padding: 1px 4px;
+            border-radius: 3px;
+            font-weight: 600;
+        }
+
+        /* ========== Chart View ========== */
+        .chart-container {
+            padding: 24px;
+            height: 280px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        /* ========== Agent Summary ========== */
+        .agent-summary {
+            padding: 16px 24px;
+            overflow-y: auto;
+        }
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 12px;
+        }
+
+        .summary-card {
+            background: var(--bg-tertiary);
+            border-radius: var(--radius);
+            padding: 16px;
+        }
+
+        .summary-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .summary-card-name {
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .summary-card-stat {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+
+        .summary-card-stat span:last-child {
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        /* ========== Welcome Screen ========== */
+        .welcome-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-muted);
+        }
+
+        .welcome-screen h2 {
+            font-size: 22px;
+            margin-bottom: 8px;
+            color: var(--text-secondary);
+        }
+
+        .welcome-screen p {
+            font-size: 14px;
+            max-width: 400px;
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        /* ========== Scrollbar ========== */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--bg-hover); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+        /* ========== Responsive ========== */
+        @media (max-width: 768px) {
+            .main-layout {
+                grid-template-columns: 1fr;
+            }
+            .sidebar {
+                max-height: 200px;
+                border-right: none;
+                border-bottom: 1px solid var(--border-color);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+    <h1><span>Call</span> Monitor</h1>
+    <div class="header-stats">
+        <div>Active Calls: <span class="stat-value" id="activeCallCount">0</span></div>
+        <div>Alerts: <span class="stat-value" id="alertCount">0</span></div>
+        <div>Segments: <span class="stat-value" id="segmentCount">0</span></div>
+    </div>
+    <div class="connection-status">
+        <div class="connection-dot" id="connectionDot"></div>
+        <span id="connectionText">Disconnected</span>
+    </div>
+</div>
+
+<!-- Alert Banner -->
+<div class="alert-banner" id="alertBanner">
+    <div id="alertList"></div>
+</div>
+
+<div class="main-layout">
+    <!-- Sidebar: Active Calls -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            Active Calls
+            <span class="call-count" id="sidebarCallCount">0</span>
+        </div>
+        <div id="callList">
+            <div class="no-calls">No active calls</div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="content">
+        <div id="welcomeScreen" class="welcome-screen">
+            <h2>Call Monitor Dashboard</h2>
+            <p>Waiting for active calls. When calls begin, they will appear
+               in the sidebar. Click a call to view its live transcript
+               and sentiment analysis.</p>
+        </div>
+
+        <div id="callDetail" style="display: none; height: 100%; display: none; flex-direction: column;">
+            <div class="content-header">
+                <h2 id="detailTitle">Call Details</h2>
+                <div class="content-tabs">
+                    <button class="tab-btn active" onclick="showTab('transcript')">Transcript</button>
+                    <button class="tab-btn" onclick="showTab('chart')">Sentiment Chart</button>
+                    <button class="tab-btn" onclick="showTab('summary')">Summary</button>
+                </div>
+            </div>
+
+            <!-- Sentiment Chart (always visible above transcript) -->
+            <div class="chart-container" id="chartPanel">
+                <canvas id="sentimentChart"></canvas>
+            </div>
+
+            <!-- Transcript Tab -->
+            <div class="transcript-container" id="transcriptPanel">
+                <!-- Transcript entries populated by JS -->
+            </div>
+
+            <!-- Agent Summary Tab -->
+            <div class="agent-summary" id="summaryPanel" style="display: none;">
+                <div class="summary-grid" id="summaryGrid"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ==================== Configuration ====================
+const CONFIG = {
+    wsUrl: `ws://${window.location.host}/ws/calls`,
+    apiUrl: `http://${window.location.host}/api`,
+    token: new URLSearchParams(window.location.search).get('token') || 'your-secret-token-change-me',
+    reconnectInterval: 3000,
+    maxTranscriptEntries: 200,
+    maxAlerts: 10,
+};
+
+// ==================== State ====================
+const state = {
+    ws: null,
+    connected: false,
+    selectedCallId: null,
+    calls: {},          // call_id -> { agent, caller, duration, sentiment, segments: [] }
+    alerts: [],
+    totalSegments: 0,
+    sentimentChart: null,
+    reconnectTimer: null,
+};
+
+// ==================== WebSocket ====================
+function connectWebSocket() {
+    if (state.ws && state.ws.readyState <= 1) return;
+
+    const url = `${CONFIG.wsUrl}?token=${CONFIG.token}`;
+    state.ws = new WebSocket(url);
+
+    state.ws.onopen = () => {
+        state.connected = true;
+        updateConnectionStatus(true);
+        console.log('WebSocket connected');
+
+        // Start ping interval
+        state.pingInterval = setInterval(() => {
+            if (state.ws && state.ws.readyState === 1) {
+                state.ws.send(JSON.stringify({ action: 'ping' }));
+            }
+        }, 30000);
+
+        // Fetch initial active calls
+        fetchActiveCalls();
+    };
+
+    state.ws.onmessage = (event) => {
+        try {
+            const data = JSON.parse(event.data);
+            handleMessage(data);
+        } catch (e) {
+            console.error('Parse error:', e);
+        }
+    };
+
+    state.ws.onclose = () => {
+        state.connected = false;
+        updateConnectionStatus(false);
+        clearInterval(state.pingInterval);
+        console.log('WebSocket disconnected, reconnecting...');
+        state.reconnectTimer = setTimeout(connectWebSocket, CONFIG.reconnectInterval);
+    };
+
+    state.ws.onerror = (err) => {
+        console.error('WebSocket error:', err);
+    };
+}
+
+function handleMessage(data) {
+    switch (data.type || data.event) {
+        case 'sentiment':
+            handleSentiment(data);
+            break;
+        case 'call_start':
+            handleCallStart(data);
+            break;
+        case 'call_end':
+            handleCallEnd(data);
+            break;
+        case 'alert':
+            handleAlert(data);
+            break;
+        case 'pong':
+            break;
+        default:
+            console.log('Unknown message type:', data);
+    }
+}
+
+// ==================== Message Handlers ====================
+function handleSentiment(data) {
+    const callId = data.call_id;
+
+    // Ensure call exists in state
+    if (!state.calls[callId]) {
+        state.calls[callId] = createCallState(callId);
+    }
+
+    const call = state.calls[callId];
+
+    // Add segment
+    const segment = {
+        text: data.text,
+        speaker: data.speaker || 'unknown',
+        sentiment_score: data.sentiment_score,
+        sentiment_label: data.sentiment_label,
+        keywords: data.keywords_detected || [],
+        profanity: data.profanity_detected || [],
+        timestamp: data.timestamp,
+        start_time: data.start_time,
+    };
+
+    call.segments.push(segment);
+    call.rolling_sentiment = data.rolling_sentiment;
+    call.last_text = data.text;
+    state.totalSegments++;
+
+    // Update UI
+    updateCallCard(callId);
+    updateHeaderStats();
+
+    if (state.selectedCallId === callId) {
+        addTranscriptEntry(segment);
+        updateSentimentChart(callId);
+    }
+}
+
+function handleCallStart(data) {
+    const callId = data.call_id;
+    if (!state.calls[callId]) {
+        state.calls[callId] = createCallState(callId, data);
+    }
+    updateCallList();
+    updateHeaderStats();
+}
+
+function handleCallEnd(data) {
+    const callId = data.call_id;
+    const call = state.calls[callId];
+    if (call) {
+        call.ended = true;
+        call.endDuration = data.duration;
+        updateCallCard(callId);
+        // Remove after 60 seconds
+        setTimeout(() => {
+            delete state.calls[callId];
+            updateCallList();
+            updateHeaderStats();
+            if (state.selectedCallId === callId) {
+                state.selectedCallId = null;
+                showWelcomeScreen();
+            }
+        }, 60000);
+    }
+}
+
+function handleAlert(data) {
+    state.alerts.unshift(data);
+    if (state.alerts.length > CONFIG.maxAlerts) {
+        state.alerts.pop();
+    }
+    showAlertBanner(data);
+    updateHeaderStats();
+}
+
+// ==================== State Helpers ====================
+function createCallState(callId, extra = {}) {
+    return {
+        call_id: callId,
+        agent: extra.agent || 'Unknown Agent',
+        caller: extra.caller || 'Unknown',
+        campaign: extra.campaign || '',
+        start_time: extra.start_time || extra.timestamp || Date.now() / 1000,
+        segments: [],
+        rolling_sentiment: 0,
+        last_text: '',
+        ended: false,
+    };
+}
+
+// ==================== UI Updates ====================
+function updateConnectionStatus(connected) {
+    const dot = document.getElementById('connectionDot');
+    const text = document.getElementById('connectionText');
+    if (connected) {
+        dot.classList.add('connected');
+        text.textContent = 'Connected';
+    } else {
+        dot.classList.remove('connected');
+        text.textContent = 'Disconnected';
+    }
+}
+
+function updateHeaderStats() {
+    const activeCalls = Object.values(state.calls).filter(c => !c.ended).length;
+    document.getElementById('activeCallCount').textContent = activeCalls;
+    document.getElementById('alertCount').textContent = state.alerts.length;
+    document.getElementById('segmentCount').textContent = state.totalSegments;
+    document.getElementById('sidebarCallCount').textContent = activeCalls;
+}
+
+function updateCallList() {
+    const container = document.getElementById('callList');
+    const calls = Object.values(state.calls);
+
+    if (calls.length === 0) {
+        container.innerHTML = '<div class="no-calls">No active calls</div>';
+        return;
+    }
+
+    // Sort by start time (newest first)
+    calls.sort((a, b) => (b.start_time || 0) - (a.start_time || 0));
+
+    container.innerHTML = calls.map(call => buildCallCard(call)).join('');
+}
+
+function buildCallCard(call) {
+    const duration = formatDuration(call);
+    const sentimentColor = getSentimentColor(call.rolling_sentiment);
+    const sentimentPercent = ((call.rolling_sentiment + 1) / 2) * 100;
+    const selected = state.selectedCallId === call.call_id ? 'selected' : '';
+    const endedClass = call.ended ? 'opacity: 0.5;' : '';
+
+    return `
+        <div class="call-card ${selected}" style="${endedClass}"
+             onclick="selectCall('${call.call_id}')" id="card-${call.call_id}">
+            <div class="call-card-header">
+                <div class="call-agent">${escapeHtml(call.agent)}</div>
+                <div class="call-duration">${duration}</div>
+            </div>
+            <div class="call-meta">
+                <span>${escapeHtml(call.caller)}</span>
+                ${call.campaign ? `<span>${escapeHtml(call.campaign)}</span>` : ''}
+                ${call.ended ? '<span style="color: var(--accent-red);">ENDED</span>' : ''}
+            </div>
+            <div class="sentiment-indicator">
+                <div class="sentiment-bar">
+                    <div class="sentiment-bar-fill" style="width: ${sentimentPercent}%; background: ${sentimentColor};"></div>
+                </div>
+                <div class="sentiment-value" style="color: ${sentimentColor};">
+                    ${call.rolling_sentiment >= 0 ? '+' : ''}${call.rolling_sentiment.toFixed(2)}
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function updateCallCard(callId) {
+    const call = state.calls[callId];
+    if (!call) return;
+
+    const existing = document.getElementById(`card-${callId}`);
+    if (existing) {
+        existing.outerHTML = buildCallCard(call);
+    } else {
+        updateCallList();
+    }
+}
+
+function selectCall(callId) {
+    state.selectedCallId = callId;
+
+    // Update sidebar selection
+    document.querySelectorAll('.call-card').forEach(card => {
+        card.classList.remove('selected');
+    });
+    const card = document.getElementById(`card-${callId}`);
+    if (card) card.classList.add('selected');
+
+    // Show call detail
+    showCallDetail(callId);
+}
+
+function showCallDetail(callId) {
+    const call = state.calls[callId];
+    if (!call) return;
+
+    document.getElementById('welcomeScreen').style.display = 'none';
+    const detail = document.getElementById('callDetail');
+    detail.style.display = 'flex';
+
+    document.getElementById('detailTitle').textContent =
+        `${call.agent} - ${call.caller}`;
+
+    // Clear and rebuild transcript
+    const container = document.getElementById('transcriptPanel');
+    container.innerHTML = '';
+
+    call.segments.forEach(seg => addTranscriptEntry(seg));
+
+    // Initialize chart
+    initSentimentChart(callId);
+
+    // Auto-scroll to bottom
+    container.scrollTop = container.scrollHeight;
+}
+
+function showWelcomeScreen() {
+    document.getElementById('welcomeScreen').style.display = 'flex';
+    document.getElementById('callDetail').style.display = 'none';
+}
+
+function addTranscriptEntry(segment) {
+    const container = document.getElementById('transcriptPanel');
+
+    const timeStr = segment.start_time ? formatSeconds(segment.start_time) : '--:--';
+    const sentimentIcon = getSentimentIcon(segment.sentiment_score);
+    const speakerClass = segment.speaker || 'unknown';
+
+    // Highlight keywords
+    let text = escapeHtml(segment.text);
+    if (segment.keywords && segment.keywords.length > 0) {
+        segment.keywords.forEach(kw => {
+            const regex = new RegExp(`\\b(${escapeRegex(kw)})\\b`, 'gi');
+            text = text.replace(regex, '<span class="keyword-highlight">$1</span>');
+        });
+    }
+    if (segment.profanity && segment.profanity.length > 0) {
+        segment.profanity.forEach(word => {
+            const regex = new RegExp(`\\b(${escapeRegex(word)})\\b`, 'gi');
+            text = text.replace(regex, '<span class="keyword-highlight">$1</span>');
+        });
+    }
+
+    const entry = document.createElement('div');
+    entry.className = 'transcript-entry';
+    entry.innerHTML = `
+        <div class="transcript-time">${timeStr}</div>
+        <div class="transcript-speaker ${speakerClass}">${speakerClass}</div>
+        <div class="transcript-text">${text}</div>
+        <div class="transcript-sentiment">${sentimentIcon}</div>
+    `;
+
+    container.appendChild(entry);
+
+    // Trim old entries
+    while (container.children.length > CONFIG.maxTranscriptEntries) {
+        container.removeChild(container.firstChild);
+    }
+
+    // Auto-scroll if near bottom
+    const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+    if (isNearBottom) {
+        container.scrollTop = container.scrollHeight;
+    }
+}
+
+// ==================== Sentiment Chart ====================
+function initSentimentChart(callId) {
+    const call = state.calls[callId];
+    if (!call) return;
+
+    const ctx = document.getElementById('sentimentChart').getContext('2d');
+
+    if (state.sentimentChart) {
+        state.sentimentChart.destroy();
+    }
+
+    const labels = call.segments.map((s, i) => formatSeconds(s.start_time || i * 5));
+    const scores = call.segments.map(s => s.sentiment_score);
+
+    state.sentimentChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Sentiment Score',
+                data: scores,
+                borderColor: function(context) {
+                    const index = context.dataIndex;
+                    const value = context.dataset.data[index];
+                    if (value === undefined) return '#4a9eff';
+                    if (value > 0.1) return '#2ecc71';
+                    if (value < -0.1) return '#e74c3c';
+                    return '#f39c12';
+                },
+                segment: {
+                    borderColor: function(ctx) {
+                        const prev = ctx.p0.parsed.y;
+                        const curr = ctx.p1.parsed.y;
+                        const avg = (prev + curr) / 2;
+                        if (avg > 0.1) return '#2ecc71';
+                        if (avg < -0.1) return '#e74c3c';
+                        return '#f39c12';
+                    },
+                },
+                backgroundColor: 'rgba(74, 158, 255, 0.1)',
+                fill: true,
+                tension: 0.3,
+                pointRadius: 4,
+                pointBackgroundColor: function(context) {
+                    const value = context.raw;
+                    if (value > 0.1) return '#2ecc71';
+                    if (value < -0.1) return '#e74c3c';
+                    return '#f39c12';
+                },
+                pointBorderWidth: 0,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 300 },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: (ctx) => `Sentiment: ${ctx.raw.toFixed(3)}`,
+                        afterLabel: (ctx) => {
+                            const seg = call.segments[ctx.dataIndex];
+                            return seg ? `"${seg.text.substring(0, 60)}..."` : '';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    min: -1.0,
+                    max: 1.0,
+                    grid: { color: 'rgba(45, 48, 66, 0.5)' },
+                    ticks: { color: '#8b8fa3', font: { size: 11 } },
+                },
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        color: '#8b8fa3',
+                        font: { size: 10 },
+                        maxRotation: 0,
+                        maxTicksLimit: 15,
+                    },
+                }
+            }
+        }
+    });
+}
+
+function updateSentimentChart(callId) {
+    const call = state.calls[callId];
+    if (!call || !state.sentimentChart) return;
+
+    const labels = call.segments.map((s, i) => formatSeconds(s.start_time || i * 5));
+    const scores = call.segments.map(s => s.sentiment_score);
+
+    state.sentimentChart.data.labels = labels;
+    state.sentimentChart.data.datasets[0].data = scores;
+    state.sentimentChart.update('none');
+}
+
+// ==================== Alert Banner ====================
+function showAlertBanner(alert) {
+    const banner = document.getElementById('alertBanner');
+    const list = document.getElementById('alertList');
+
+    const reasons = alert.reasons ? alert.reasons.join(', ') : '';
+    const callId = alert.call_id || 'unknown';
+    const level = alert.alert_level || 'warning';
+    const id = `alert-${Date.now()}`;
+
+    const html = `
+        <div class="alert-item ${level}" id="${id}">
+            <span class="alert-level-badge ${level}">${level}</span>
+            <span><strong>Call ${callId.substring(0, 12)}...</strong> ${reasons}</span>
+            <span style="color: var(--text-muted); font-size: 11px;">${escapeHtml(alert.text || '').substring(0, 50)}</span>
+            <span class="alert-dismiss" onclick="dismissAlert('${id}')">&times;</span>
+        </div>
+    `;
+
+    list.insertAdjacentHTML('afterbegin', html);
+    banner.classList.add('visible');
+
+    // Auto-dismiss after 30 seconds for warnings
+    if (level === 'warning') {
+        setTimeout(() => dismissAlert(id), 30000);
+    }
+
+    // Trim old alerts
+    while (list.children.length > CONFIG.maxAlerts) {
+        list.removeChild(list.lastChild);
+    }
+}
+
+function dismissAlert(id) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+
+    const list = document.getElementById('alertList');
+    if (list.children.length === 0) {
+        document.getElementById('alertBanner').classList.remove('visible');
+    }
+}
+
+// ==================== Tabs ====================
+function showTab(tab) {
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+
+    document.getElementById('transcriptPanel').style.display = tab === 'transcript' ? 'block' : 'none';
+    document.getElementById('chartPanel').style.display = (tab === 'transcript' || tab === 'chart') ? 'block' : 'none';
+    document.getElementById('summaryPanel').style.display = tab === 'summary' ? 'block' : 'none';
+
+    if (tab === 'summary') {
+        buildSummary();
+    }
+}
+
+function buildSummary() {
+    const grid = document.getElementById('summaryGrid');
+    const agents = {};
+
+    // Aggregate stats per agent
+    Object.values(state.calls).forEach(call => {
+        const agent = call.agent;
+        if (!agents[agent]) {
+            agents[agent] = { calls: 0, segments: 0, totalSentiment: 0, alerts: 0, keywords: [] };
+        }
+        agents[agent].calls++;
+        agents[agent].segments += call.segments.length;
+        call.segments.forEach(seg => {
+            agents[agent].totalSentiment += seg.sentiment_score;
+            if (seg.keywords) agents[agent].keywords.push(...seg.keywords);
+        });
+    });
+
+    // Count alerts per agent
+    state.alerts.forEach(alert => {
+        const call = state.calls[alert.call_id];
+        if (call && agents[call.agent]) {
+            agents[call.agent].alerts++;
+        }
+    });
+
+    grid.innerHTML = Object.entries(agents).map(([name, stats]) => {
+        const avgSentiment = stats.segments > 0 ? (stats.totalSentiment / stats.segments) : 0;
+        const color = getSentimentColor(avgSentiment);
+        const uniqueKeywords = [...new Set(stats.keywords)];
+
+        return `
+            <div class="summary-card">
+                <div class="summary-card-header">
+                    <span class="summary-card-name">${escapeHtml(name)}</span>
+                    <span style="color: ${color}; font-weight: 600;">
+                        ${avgSentiment >= 0 ? '+' : ''}${avgSentiment.toFixed(2)}
+                    </span>
+                </div>
+                <div class="summary-card-stat"><span>Active Calls</span><span>${stats.calls}</span></div>
+                <div class="summary-card-stat"><span>Segments</span><span>${stats.segments}</span></div>
+                <div class="summary-card-stat"><span>Alerts</span><span style="color: ${stats.alerts > 0 ? 'var(--accent-red)' : 'inherit'}">${stats.alerts}</span></div>
+                <div class="summary-card-stat"><span>Keywords</span><span>${uniqueKeywords.length > 0 ? uniqueKeywords.join(', ') : 'None'}</span></div>
+            </div>
+        `;
+    }).join('');
+
+    if (Object.keys(agents).length === 0) {
+        grid.innerHTML = '<div class="no-calls">No agent data available</div>';
+    }
+}
+
+// ==================== API Calls ====================
+async function fetchActiveCalls() {
+    try {
+        const res = await fetch(`${CONFIG.apiUrl}/calls?token=${CONFIG.token}`);
+        const data = await res.json();
+        if (data.calls) {
+            data.calls.forEach(call => {
+                if (!state.calls[call.call_id]) {
+                    state.calls[call.call_id] = createCallState(call.call_id, call);
+                }
+            });
+            updateCallList();
+            updateHeaderStats();
+        }
+    } catch (e) {
+        console.error('Failed to fetch active calls:', e);
+    }
+}
+
+// ==================== Utility Functions ====================
+function formatDuration(call) {
+    const elapsed = Date.now() / 1000 - (call.start_time || Date.now() / 1000);
+    return formatSeconds(call.ended ? (call.endDuration || elapsed) : elapsed);
+}
+
+function formatSeconds(totalSeconds) {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = Math.floor(totalSeconds % 60);
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+function getSentimentColor(score) {
+    if (score > 0.3) return 'var(--accent-green)';
+    if (score > 0.1) return '#7bc67b';
+    if (score > -0.1) return 'var(--accent-yellow)';
+    if (score > -0.3) return 'var(--accent-orange)';
+    return 'var(--accent-red)';
+}
+
+function getSentimentIcon(score) {
+    if (score > 0.3) return '<span style="color: var(--accent-green);" title="Positive">&#9650;</span>';
+    if (score > 0.05) return '<span style="color: #7bc67b;" title="Slightly positive">&#9650;</span>';
+    if (score > -0.05) return '<span style="color: var(--accent-yellow);" title="Neutral">&#9654;</span>';
+    if (score > -0.3) return '<span style="color: var(--accent-orange);" title="Slightly negative">&#9660;</span>';
+    return '<span style="color: var(--accent-red);" title="Negative">&#9660;</span>';
+}
+
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+}
+
+function escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// ==================== Duration Updater ====================
+setInterval(() => {
+    // Update call durations every second
+    document.querySelectorAll('.call-duration').forEach((el, index) => {
+        const calls = Object.values(state.calls);
+        if (calls[index] && !calls[index].ended) {
+            el.textContent = formatDuration(calls[index]);
+        }
+    });
+}, 1000);
+
+// ==================== Initialize ====================
+document.addEventListener('DOMContentLoaded', () => {
+    connectWebSocket();
+});
+</script>
+
+</body>
+</html>

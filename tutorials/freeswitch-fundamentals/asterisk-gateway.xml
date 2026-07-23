@@ -1,0 +1,11 @@
+<include>
+  <gateway name="asterisk">
+    <param name="username" value="freeswitch_trunk"/>
+    <param name="password" value="SHARED_TRUNK_PASSWORD"/>
+    <param name="realm" value="ASTERISK_IP"/>
+    <param name="proxy" value="ASTERISK_IP"/>
+    <param name="register" value="true"/>
+    <param name="caller-id-in-from" value="true"/>
+    <param name="codec-prefs" value="PCMU,PCMA"/>
+  </gateway>
+</include>

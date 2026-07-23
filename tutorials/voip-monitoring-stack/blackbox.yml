@@ -1,0 +1,39 @@
+modules:
+  # ─── ICMP Ping ─────────────────────────────────────
+  # Basic reachability check. Force IPv4 to avoid
+  # dual-stack issues common in data centers.
+  icmp:
+    prober: icmp
+    timeout: 5s
+    icmp:
+      preferred_ip_protocol: ip4
+
+  # ─── TCP Connect ───────────────────────────────────
+  # Verify a TCP port accepts connections.
+  # Used for SIP :5060 checks.
+  tcp_connect:
+    prober: tcp
+    timeout: 5s
+
+  # ─── HTTP 2xx ──────────────────────────────────────
+  # Check web interfaces respond. We accept 401/403
+  # because login-protected pages (ViciDial, FreePBX)
+  # return these codes when not authenticated.
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      preferred_ip_protocol: ip4
+      valid_status_codes: [200, 301, 302, 401, 403]
+      no_follow_redirects: false
+
+  # ─── SIP Options (TCP) ────────────────────────────
+  # TCP-level check specifically for SIP endpoints.
+  # For actual SIP OPTIONS probing, consider using
+  # a dedicated SIP prober like sipvicious or sipp.
+  sip_options:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4

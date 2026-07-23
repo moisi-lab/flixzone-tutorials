@@ -1,0 +1,19 @@
+# Example Prometheus alerting rules for the Dinstar GSM gateway SIP peer
+groups:
+  - name: gsm_gateway
+    rules:
+      - alert: DinstarPeerDown
+        expr: asterisk_sip_peer_status{peer="dinstar_gsm"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dinstar GSM gateway SIP peer is UNREACHABLE"
+
+      - alert: DinstarHighLatency
+        expr: asterisk_sip_peer_latency_ms{peer="dinstar_gsm"} > 200
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Dinstar GSM gateway SIP latency is high ({{ $value }}ms)"

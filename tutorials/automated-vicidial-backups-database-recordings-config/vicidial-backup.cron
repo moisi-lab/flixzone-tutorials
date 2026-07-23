@@ -1,0 +1,17 @@
+# /etc/cron.d/vicidial-backup — ViciDial Automated Backup schedule
+# chmod 644 /etc/cron.d/vicidial-backup
+
+# Runs daily full backup at 2 AM
+0 2 * * * root /root/vicidial-backup.sh full >> /var/log/vicidial-backup.log 2>&1
+
+# Weekly archives on Sunday at 3 AM
+0 3 * * 0 root /root/vicidial-backup.sh full && cd /mnt/backups/vicidial && tar -czf archives/weekly_$(date +\%Y\%m\%d).tar.gz mysql/daily configs/daily
+
+# Weekly backup verification (Sunday at 4 AM)
+0 4 * * 0 root /root/verify-vicidial-backups.sh
+
+# Hourly backup health monitor
+0 * * * * root /root/backup-health-monitor.sh
+
+# Daily offsite replication at 3 AM
+0 3 * * * root /root/replicate-backups.sh

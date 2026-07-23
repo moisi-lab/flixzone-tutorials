@@ -1,0 +1,27 @@
+<configuration name="acl.conf" description="Network Lists">
+  <network-lists>
+    <!-- Trusted networks for SIP registration -->
+    <list name="trusted_networks" default="deny">
+      <!-- Office network -->
+      <node type="allow" cidr="10.0.0.0/8"/>
+      <!-- VPN range -->
+      <node type="allow" cidr="172.16.0.0/12"/>
+      <!-- Specific remote office -->
+      <node type="allow" cidr="203.0.113.50/32"/>
+      <!-- Localhost -->
+      <node type="allow" cidr="127.0.0.0/8"/>
+    </list>
+
+    <!-- SIP trunk provider IPs -->
+    <list name="trunk_providers" default="deny">
+      <node type="allow" cidr="198.51.100.0/24"/>
+      <node type="allow" cidr="203.0.113.100/32"/>
+    </list>
+
+    <!-- ESL access -->
+    <list name="esl_access" default="deny">
+      <node type="allow" cidr="127.0.0.1/32"/>
+      <node type="allow" cidr="10.0.0.0/8"/>
+    </list>
+  </network-lists>
+</configuration>

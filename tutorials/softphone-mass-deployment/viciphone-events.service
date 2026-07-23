@@ -1,0 +1,15 @@
+# /etc/systemd/system/viciphone-events.service
+[Unit]
+Description=ViciPhone Event Receiver
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/viciphone-events
+ExecStart=/usr/bin/python3 /opt/viciphone-events/viciphone_events.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

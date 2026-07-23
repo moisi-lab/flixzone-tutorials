@@ -1,0 +1,15 @@
+# /etc/systemd/system/asterisk-crash-monitor.service
+[Unit]
+Description=Asterisk Crash Monitor
+After=network.target
+Wants=asterisk.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/asterisk-crash-monitor.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

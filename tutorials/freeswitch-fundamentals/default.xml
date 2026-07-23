@@ -1,0 +1,191 @@
+<include>
+  <context name="default">
+
+    <!-- ============================================ -->
+    <!-- INTERNAL EXTENSION CALLING (1001-1099)       -->
+    <!-- ============================================ -->
+    <extension name="internal_extensions">
+      <condition field="destination_number" expression="^(10[0-9]{2})$">
+        <action application="set" data="dialed_extension=$1"/>
+        <action application="export" data="dialed_extension=$1"/>
+
+        <!-- Set ring timeout to 30 seconds -->
+        <action application="set" data="call_timeout=30"/>
+
+        <!-- Set caller ID -->
+        <action application="set"
+          data="effective_caller_id_name=${outbound_caller_id_name}"/>
+        <action application="set"
+          data="effective_caller_id_number=${outbound_caller_id_number}"/>
+
+        <!-- Ring the extension, then send to voicemail on no answer -->
+        <action application="set"
+          data="hangup_after_bridge=true"/>
+        <action application="set"
+          data="continue_on_fail=true"/>
+        <action application="bridge"
+          data="user/${dialed_extension}@$${domain}"/>
+
+        <!-- No answer — go to voicemail -->
+        <action application="answer"/>
+        <action application="sleep" data="1000"/>
+        <action application="voicemail"
+          data="default $${domain} ${dialed_extension}"/>
+      </condition>
+    </extension>
+
+    <!-- ============================================ -->
+    <!-- RING GROUPS                                  -->
+    <!-- ============================================ -->
+
+    <!-- Sales ring group (9001) — ring all sales phones simultaneously -->
+    <extension name="ring_group_sales">
+      <condition field="destination_number" expression="^(9001)$">
+        <action application="set" data="call_timeout=25"/>
+        <action application="set" data="continue_on_fail=true"/>
+        <action application="set" data="hangup_after_bridge=true"/>
+        <action application="bridge"
+          data="user/1001@$${domain},user/1002@$${domain},user/1003@$${domain}"/>
+        <!-- All busy/unavailable — voicemail for sales -->
+        <action application="voicemail" data="default $${domain} 1001"/>
+      </condition>
+    </extension>
+
+    <!-- Support ring group (9002) — sequential ring (try each for 15s) -->
+    <extension name="ring_group_support">
+      <condition field="destination_number" expression="^(9002)$">
+        <action application="set" data="continue_on_fail=true"/>
+        <action application="set" data="hangup_after_bridge=true"/>
+        <!-- Try first support agent -->
+        <action application="set" data="call_timeout=15"/>
+        <action application="bridge" data="user/1004@$${domain}"/>
+        <!-- Try second -->
+        <action application="bridge" data="user/1005@$${domain}"/>
+        <!-- Try third -->
+        <action application="bridge" data="user/1006@$${domain}"/>
+        <!-- All unavailable -->
+        <action application="voicemail" data="default $${domain} 1004"/>
+      </condition>
+    </extension>
+
+    <!-- ============================================ -->
+    <!-- OUTBOUND CALLS VIA TRUNK                     -->
+    <!-- ============================================ -->
+
+    <!-- Local/National calls: dial 9 + number -->
+    <extension name="outbound_national">
+      <condition field="destination_number" expression="^9(\d{10,11})$">
+        <action application="set" data="effective_caller_id_number=15551234567"/>
+        <action application="set" data="effective_caller_id_name=My Company"/>
+        <action application="set" data="hangup_after_bridge=true"/>
+        <action application="set" data="call_timeout=60"/>
+        <action application="bridge"
+          data="sofia/gateway/my_provider/$1"/>
+      </condition>
+    </extension>
+
+    <!-- International calls: dial 00 + country code + number -->
+    <extension name="outbound_international">
+      <condition field="destination_number" expression="^(00\d{7,15})$">
+        <!-- Check if user has international permission -->
+        <action application="set"
+          data="continue_on_fail=false"/>
+        <action application="set"
+          data="effective_caller_id_number=15551234567"/>
+        <action application="bridge"
+          data="sofia/gateway/my_provider/$1"/>
+      </condition>
+    </extension>
+
+    <!-- ============================================ -->
+    <!-- TIME-BASED ROUTING                           -->
+    <!-- ============================================ -->
+    <extension name="main_number_time_routing">
+      <condition field="destination_number" expression="^(5000)$"/>
+      <!-- Check business hours: Mon-Fri 9:00-17:30 -->
+      <condition field="time_of_day" expression="09:00-17:30">
+        <action application="transfer" data="5001 XML default"/>
+        <anti-action application="transfer" data="5002 XML default"/>
+      </condition>
+    </extension>
+
+    <!-- Business hours handler -->
+    <extension name="business_hours_handler">
+      <condition field="destination_number" expression="^(5001)$">
+        <action application="answer"/>
+        <action application="playback"
+          data="ivr/ivr-welcome.wav"/>
+        <action application="transfer" data="main_ivr XML default"/>
+      </condition>
+    </extension>
+
+    <!-- After hours handler -->
+    <extension name="after_hours_handler">
+      <condition field="destination_number" expression="^(5002)$">
+        <action application="answer"/>
+        <action application="playback"
+          data="ivr/ivr-after_hours_message.wav"/>
+        <action application="voicemail"
+          data="default $${domain} 1001"/>
+      </condition>
+    </extension>
+
+    <!-- ============================================ -->
+    <!-- UTILITIES                                    -->
+    <!-- ============================================ -->
+
+    <!-- Echo test (dial 9196) -->
+    <extension name="echo_test">
+      <condition field="destination_number" expression="^(9196)$">
+        <action application="answer"/>
+        <action application="echo"/>
+      </condition>
+    </extension>
+
+    <!-- Music on hold test (dial 9664) -->
+    <extension name="moh_test">
+      <condition field="destination_number" expression="^(9664)$">
+        <action application="answer"/>
+        <action application="playback"
+          data="$${hold_music}"/>
+      </condition>
+    </extension>
+
+    <!-- Voicemail access (dial *98) -->
+    <extension name="voicemail_check">
+      <condition field="destination_number" expression="^\*98$">
+        <action application="answer"/>
+        <action application="sleep" data="500"/>
+        <action application="voicemail"
+          data="check default $${domain}"/>
+      </condition>
+    </extension>
+
+    <!-- Direct voicemail for extension (dial *99 + ext) -->
+    <extension name="voicemail_direct">
+      <condition field="destination_number" expression="^\*99(\d{4})$">
+        <action application="answer"/>
+        <action application="sleep" data="500"/>
+        <action application="voicemail"
+          data="default $${domain} $1"/>
+      </condition>
+    </extension>
+
+    <!-- Call parking (dial 5900) -->
+    <extension name="park_call">
+      <condition field="destination_number" expression="^(5900)$">
+        <action application="set" data="fifo_music=$${hold_music}"/>
+        <action application="fifo" data="park@$${domain} in"/>
+      </condition>
+    </extension>
+
+    <!-- Retrieve parked call (dial 5901) -->
+    <extension name="retrieve_parked_call">
+      <condition field="destination_number" expression="^(5901)$">
+        <action application="answer"/>
+        <action application="fifo" data="park@$${domain} out wait"/>
+      </condition>
+    </extension>
+
+  </context>
+</include>

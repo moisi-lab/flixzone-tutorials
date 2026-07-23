@@ -1,0 +1,247 @@
+; =============================================================================
+; PJSIP Configuration - Containerized Asterisk
+; Variables like ${VARIABLE} are replaced by entrypoint.sh at container start
+; =============================================================================
+
+; ---- Global Settings ----
+[global]
+type = global
+max_forwards = 70
+user_agent = Asterisk PBX
+default_outbound_endpoint = default-endpoint
+keep_alive_interval = 90
+
+; ---- System Settings ----
+[system]
+type = system
+timer_t1 = 500
+timer_b = 32000
+compact_headers = no
+
+; =============================================================================
+; Transports
+; =============================================================================
+
+; ---- UDP Transport ----
+[transport-udp]
+type = transport
+protocol = udp
+bind = 0.0.0.0:5060
+; NAT settings - critical for containerized Asterisk
+external_media_address = ${PJSIP_EXTERNAL_IP}
+external_signaling_address = ${PJSIP_EXTERNAL_IP}
+local_net = 172.25.0.0/24
+local_net = 10.0.0.0/8
+local_net = 172.16.0.0/12
+local_net = 192.168.0.0/16
+local_net = 127.0.0.0/8
+
+; ---- TCP Transport ----
+[transport-tcp]
+type = transport
+protocol = tcp
+bind = 0.0.0.0:5060
+external_media_address = ${PJSIP_EXTERNAL_IP}
+external_signaling_address = ${PJSIP_EXTERNAL_IP}
+local_net = 172.25.0.0/24
+local_net = 10.0.0.0/8
+local_net = 172.16.0.0/12
+local_net = 192.168.0.0/16
+local_net = 127.0.0.0/8
+
+; ---- TLS Transport ----
+[transport-tls]
+type = transport
+protocol = tls
+bind = 0.0.0.0:5061
+external_media_address = ${PJSIP_EXTERNAL_IP}
+external_signaling_address = ${PJSIP_EXTERNAL_IP}
+local_net = 172.25.0.0/24
+local_net = 10.0.0.0/8
+local_net = 172.16.0.0/12
+local_net = 192.168.0.0/16
+local_net = 127.0.0.0/8
+cert_file = /etc/asterisk/certs/live/${DOMAIN}/fullchain.pem
+priv_key_file = /etc/asterisk/certs/live/${DOMAIN}/privkey.pem
+method = tlsv1_2
+; cipher = ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256
+
+; ---- WebSocket Transport (for WebRTC) ----
+[transport-wss]
+type = transport
+protocol = wss
+bind = 0.0.0.0:8089
+external_media_address = ${PJSIP_EXTERNAL_IP}
+external_signaling_address = ${PJSIP_EXTERNAL_IP}
+local_net = 172.25.0.0/24
+local_net = 10.0.0.0/8
+local_net = 172.16.0.0/12
+local_net = 192.168.0.0/16
+local_net = 127.0.0.0/8
+cert_file = /etc/asterisk/certs/live/${DOMAIN}/fullchain.pem
+priv_key_file = /etc/asterisk/certs/live/${DOMAIN}/privkey.pem
+
+; =============================================================================
+; Endpoint Templates
+; =============================================================================
+
+; ---- Template for standard SIP phones ----
+[endpoint-internal](!)
+type = endpoint
+context = from-internal
+dtmf_mode = rfc4733
+disallow = all
+allow = opus,g722,ulaw,alaw
+direct_media = no
+rtp_symmetric = yes
+force_rport = yes
+rewrite_contact = yes
+ice_support = no
+media_encryption = no
+trust_id_inbound = yes
+send_rpid = yes
+send_pai = yes
+callerid_privacy = allowed_not_screened
+; One-way audio fix for NAT
+media_address = ${PJSIP_EXTERNAL_IP}
+
+; ---- Template for WebRTC endpoints ----
+[endpoint-webrtc](!)
+type = endpoint
+context = from-internal
+dtmf_mode = rfc4733
+disallow = all
+allow = opus,ulaw
+direct_media = no
+rtp_symmetric = yes
+force_rport = yes
+rewrite_contact = yes
+ice_support = yes
+media_encryption = dtls
+dtls_auto_generate_cert = yes
+dtls_verify = fingerprint
+dtls_setup = actpass
+media_use_received_transport = yes
+trust_id_inbound = yes
+webrtc = yes
+
+; ---- Template for SIP trunks ----
+[endpoint-trunk](!)
+type = endpoint
+context = from-trunk
+dtmf_mode = rfc4733
+disallow = all
+allow = g722,ulaw,alaw
+direct_media = no
+rtp_symmetric = yes
+force_rport = yes
+rewrite_contact = yes
+send_rpid = yes
+send_pai = yes
+media_address = ${PJSIP_EXTERNAL_IP}
+t38_udptl = yes
+t38_udptl_ec = redundancy
+
+; =============================================================================
+; Sample Endpoints
+; =============================================================================
+
+; ---- Extension 1001 (SIP Phone) ----
+[1001](endpoint-internal)
+auth = 1001-auth
+aors = 1001-aor
+callerid = "Reception" <1001>
+mailboxes = 1001@default
+call_group = 1
+pickup_group = 1
+
+[1001-auth]
+type = auth
+auth_type = userpass
+username = 1001
+password = ${SIP_DEFAULT_PASSWORD}
+realm = ${SIP_REALM}
+
+[1001-aor]
+type = aor
+max_contacts = 3
+remove_existing = yes
+qualify_frequency = 60
+qualify_timeout = 5
+minimum_expiration = 120
+default_expiration = 300
+
+; ---- Extension 1002 (SIP Phone) ----
+[1002](endpoint-internal)
+auth = 1002-auth
+aors = 1002-aor
+callerid = "Sales" <1002>
+mailboxes = 1002@default
+call_group = 1
+pickup_group = 1
+
+[1002-auth]
+type = auth
+auth_type = userpass
+username = 1002
+password = ${SIP_DEFAULT_PASSWORD}
+realm = ${SIP_REALM}
+
+[1002-aor]
+type = aor
+max_contacts = 3
+remove_existing = yes
+qualify_frequency = 60
+qualify_timeout = 5
+
+; ---- Extension 1010 (WebRTC Softphone) ----
+[1010](endpoint-webrtc)
+auth = 1010-auth
+aors = 1010-aor
+callerid = "Web Phone" <1010>
+mailboxes = 1010@default
+
+[1010-auth]
+type = auth
+auth_type = userpass
+username = 1010
+password = ${SIP_DEFAULT_PASSWORD}
+realm = ${SIP_REALM}
+
+[1010-aor]
+type = aor
+max_contacts = 5
+remove_existing = yes
+qualify_frequency = 30
+
+; ---- Sample SIP Trunk ----
+; Uncomment and configure for your SIP provider
+; [my-trunk](endpoint-trunk)
+; outbound_auth = my-trunk-auth
+; aors = my-trunk-aor
+; from_domain = sip.provider.example.com
+; from_user = your_account_id
+;
+; [my-trunk-auth]
+; type = auth
+; auth_type = userpass
+; username = your_account_id
+; password = your_trunk_password
+;
+; [my-trunk-aor]
+; type = aor
+; contact = sip:sip.provider.example.com
+; qualify_frequency = 60
+;
+; [my-trunk-identify]
+; type = identify
+; endpoint = my-trunk
+; match = sip.provider.example.com
+
+; ---- Default Endpoint (catch-all for unmatched) ----
+[default-endpoint]
+type = endpoint
+context = default
+disallow = all
+allow = ulaw
+transport = transport-udp

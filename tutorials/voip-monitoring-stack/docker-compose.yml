@@ -1,0 +1,190 @@
+version: "3.8"
+
+services:
+  # ─── PostgreSQL (Homer SIP data backend) ───────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - monitoring
+
+  # ─── heplify-server (HEP collector → PostgreSQL) ──────────────
+  # Receives SIP packets from heplify agents on VoIP servers
+  # and stores them in PostgreSQL for Homer webapp to query.
+  heplify-server:
+    image: sipcapture/heplify-server:latest
+    container_name: heplify-server
+    restart: unless-stopped
+    ports:
+      - "9060:9060/udp"    # HEP input (UDP)
+      - "9060:9060/tcp"    # HEP input (TCP fallback)
+    command:
+      - "./heplify-server"
+    environment:
+      HEPLIFYSERVER_HEPADDR: "0.0.0.0:9060"
+      HEPLIFYSERVER_DBSHEMA: "homer7"
+      HEPLIFYSERVER_DBDRIVER: "postgres"
+      HEPLIFYSERVER_DBADDR: "postgres:5432"
+      HEPLIFYSERVER_DBUSER: "homer"
+      HEPLIFYSERVER_DBPASS: "${HOMER_DB_PASSWORD}"
+      HEPLIFYSERVER_DBDATATABLE: "homer_data"
+      HEPLIFYSERVER_DBCONFTABLE: "homer_config"
+      HEPLIFYSERVER_DBDROPDAYS: 7        # Auto-purge SIP data older than 7 days
+      HEPLIFYSERVER_LOGLVL: "info"
+      HEPLIFYSERVER_LOGSTD: "true"
+      HEPLIFYSERVER_PROMADDR: "0.0.0.0:9096"   # Expose metrics for Prometheus
+      HEPLIFYSERVER_DEDUP: "false"
+      HEPLIFYSERVER_ALEGIDS: "X-CID"
+      HEPLIFYSERVER_FORCEALEGID: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - monitoring
+
+  # ─── Homer Web UI ──────────────────────────────────────────────
+  # SIP search interface: call flow diagrams, SIP message search,
+  # correlation by Call-ID, From, To, etc.
+  homer-webapp:
+    image: sipcapture/webapp:latest
+    container_name: homer-webapp
+    restart: unless-stopped
+    ports:
+      - "${HOMER_PORT:-9080}:80"
+    environment:
+      DB_HOST: postgres
+      DB_USER: homer
+      DB_PASS: ${HOMER_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      heplify-server:
+        condition: service_started
+    networks:
+      - monitoring
+
+  # ─── Prometheus ────────────────────────────────────────────────
+  # Scrapes metrics from all exporters every 15s.
+  # 30-day retention. Hot-reload via /-/reload endpoint.
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"           # Enables /-/reload for config changes
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      - ./prometheus/blackbox.yml:/etc/prometheus/blackbox.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - blackbox-exporter
+    networks:
+      - monitoring
+
+  # ─── Blackbox Exporter (external probing) ──────────────────────
+  # Probes external endpoints: ICMP ping, TCP SIP port, HTTP checks.
+  # Prometheus scrapes the results via /probe endpoint.
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: blackbox-exporter
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/blackbox.yml:/config/blackbox.yml:ro
+    command:
+      - "--config.file=/config/blackbox.yml"
+    networks:
+      - monitoring
+
+  # ─── Loki (log aggregation) ────────────────────────────────────
+  # Receives logs from promtail agents. TSDB v13 schema, 7-day retention.
+  loki:
+    image: grafana/loki:2.9.6
+    container_name: loki
+    restart: unless-stopped
+    ports:
+      - "${LOKI_PORT:-3100}:3100"
+    command: -config.file=/etc/loki/loki-config.yml
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki_data:/loki
+    networks:
+      - monitoring
+
+  # ─── Grafana (unified dashboards) ──────────────────────────────
+  # Single pane of glass: Prometheus metrics, Loki logs, Homer SIP
+  # data, and direct MySQL queries to VoIP servers.
+  grafana:
+    image: grafana/grafana:10.4.1
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_INSTALL_PLUGINS: >-
+        grafana-clock-panel,
+        grafana-worldmap-panel,
+        grafana-polystat-panel,
+        grafana-piechart-panel,
+        yesoreyeram-infinity-datasource
+      GF_SERVER_ROOT_URL: "http://${MONITOR_IP:-localhost}:3000"
+      GF_SMTP_ENABLED: "false"
+      GF_ALERTING_ENABLED: "false"                 # Disable legacy alerting
+      GF_UNIFIED_ALERTING_ENABLED: "true"           # Use unified alerting (Grafana 10+)
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - monitoring
+
+  # ─── Smokeping ─────────────────────────────────────────────────
+  # Continuous FPing-based latency monitoring with historical graphs.
+  # Excellent for spotting intermittent packet loss patterns.
+  smokeping:
+    image: lscr.io/linuxserver/smokeping:latest
+    container_name: smokeping
+    restart: unless-stopped
+    ports:
+      - "${SMOKEPING_PORT:-8081}:80"
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: Europe/London     # Adjust to your timezone
+    volumes:
+      - ./smokeping/config/Targets:/config/Targets:ro
+      - smokeping_data:/data
+    networks:
+      - monitoring
+
+volumes:
+  postgres_data:
+  prometheus_data:
+  loki_data:
+  grafana_data:
+  smokeping_data:
+
+networks:
+  monitoring:
+    driver: bridge

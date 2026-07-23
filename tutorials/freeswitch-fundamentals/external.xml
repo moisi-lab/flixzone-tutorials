@@ -1,0 +1,32 @@
+<profile name="external">
+  <settings>
+    <param name="sip-ip" value="$${local_ip_v4}"/>
+    <param name="sip-port" value="5080"/>
+    <param name="rtp-ip" value="$${local_ip_v4}"/>
+
+    <!-- NAT: uncomment and set if behind NAT -->
+    <!-- <param name="ext-sip-ip" value="YOUR_PUBLIC_IP"/> -->
+    <!-- <param name="ext-rtp-ip" value="YOUR_PUBLIC_IP"/> -->
+
+    <!-- Inbound calls from trunks go to 'public' context -->
+    <param name="context" value="public"/>
+
+    <!-- Codecs -->
+    <param name="inbound-codec-string" value="PCMU,PCMA,G722"/>
+    <param name="outbound-codec-string" value="PCMU,PCMA,G722"/>
+
+    <!-- Do NOT require authentication (trunks use IP-based auth) -->
+    <param name="auth-calls" value="false"/>
+
+    <!-- DTMF -->
+    <param name="dtmf-type" value="rfc2833"/>
+
+    <!-- Aggressively reclaim failed channels -->
+    <param name="rtp-timeout-sec" value="300"/>
+  </settings>
+
+  <!-- Gateway definitions are in sip_profiles/external/ directory -->
+  <gateways>
+    <X-PRE-PROCESS cmd="include" data="external/*.xml"/>
+  </gateways>
+</profile>

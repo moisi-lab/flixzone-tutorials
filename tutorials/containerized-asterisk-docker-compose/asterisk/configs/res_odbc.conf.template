@@ -1,0 +1,14 @@
+; =============================================================================
+; ODBC Connection Configuration
+; =============================================================================
+
+[asterisk-connector]
+enabled = yes
+dsn = asterisk-connector
+username = ${DB_USER}
+password = ${DB_PASSWORD}
+pre-connect = yes
+sanitysql = SELECT 1
+max_connections = 20
+connect_timeout = 5
+negative_connection_cache = 600

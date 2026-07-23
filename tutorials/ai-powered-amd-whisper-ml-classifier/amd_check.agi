@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""
+AGI script for AI-powered Answering Machine Detection.
+
+Records the first few seconds of answered audio, sends to the AMD
+classification service, and sets channel variables based on the result.
+
+Channel variables set:
+    AMDRESULT    - HUMAN, MACHINE, or NOTSURE
+    AMDCONFIDENCE - Confidence score (0.0-1.0)
+    AMDTRANSCRIPT - Whisper transcript of the greeting
+    AMDTIME      - Processing time in milliseconds
+
+Usage in dialplan:
+    exten => s,n,AGI(amd_check.agi)
+    exten => s,n,GotoIf($["${AMDRESULT}" = "MACHINE"]?machine:human)
+"""
+
+import sys
+import os
+import time
+import json
+import urllib.request
+import urllib.error
+import tempfile
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+AMD_SERVICE_URL = os.getenv("AMD_SERVICE_URL", "http://127.0.0.1:8090/amd")
+RECORD_DURATION = 4        # Seconds to record
+RECORD_SILENCE = 2         # Stop if 2s of silence detected
+RECORD_FORMAT = "wav"
+TIMEOUT_SECONDS = 8        # Total timeout for HTTP request
+MAX_RETRIES = 1            # Retry once on failure
+
+# ---------------------------------------------------------------------------
+# AGI communication
+# ---------------------------------------------------------------------------
+class AGI:
+    """Minimal AGI interface for communicating with Asterisk."""
+
+    def __init__(self):
+        self.env = {}
+        self._read_env()
+
+    def _read_env(self):
+        """Read AGI environment variables from stdin."""
+        while True:
+            line = sys.stdin.readline().strip()
+            if not line:
+                break
+            if ":" in line:
+                key, _, value = line.partition(":")
+                self.env[key.strip()] = value.strip()
+
+    def execute(self, command):
+        """Send AGI command and return the result."""
+        sys.stdout.write(f"{command}\n")
+        sys.stdout.flush()
+        result = sys.stdin.readline().strip()
+        return result
+
+    def verbose(self, message, level=1):
+        """Log a message to the Asterisk console."""
+        self.execute(f'VERBOSE "{message}" {level}')
+
+    def set_variable(self, name, value):
+        """Set a channel variable."""
+        self.execute(f'SET VARIABLE {name} "{value}"')
+
+    def get_variable(self, name):
+        """Get a channel variable."""
+        result = self.execute(f"GET VARIABLE {name}")
+        # Result format: 200 result=1 (value)
+        if "(" in result and ")" in result:
+            return result.split("(")[1].split(")")[0]
+        return ""
+
+    def answer(self):
+        """Answer the channel."""
+        self.execute("ANSWER")
+
+    def record_file(self, filename, fmt="wav", escape_digits="",
+                    timeout_ms=-1, silence_seconds=0, beep=False):
+        """Record audio to a file."""
+        beep_str = "BEEP" if beep else ""
+        timeout = timeout_ms if timeout_ms > 0 else -1
+        cmd = (
+            f'RECORD FILE "{filename}" "{fmt}" "{escape_digits}" '
+            f'{timeout} {silence_seconds} {beep_str}'
+        )
+        return self.execute(cmd)
+
+    def stream_file(self, filename, escape_digits=""):
+        """Play an audio file."""
+        self.execute(f'STREAM FILE "{filename}" "{escape_digits}"')
+
+
+def send_to_amd_service(audio_path: str, call_id: str = "") -> dict:
+    """Send audio file to AMD service and return the classification result."""
+    with open(audio_path, "rb") as f:
+        audio_data = f.read()
+
+    # Build multipart/form-data request manually (no requests library needed)
+    boundary = "----AMDBoundary" + str(int(time.time() * 1000))
+
+    body = []
+    # File field
+    body.append(f"--{boundary}".encode())
+    body.append(
+        b'Content-Disposition: form-data; name="file"; filename="audio.wav"'
+    )
+    body.append(b"Content-Type: audio/wav")
+    body.append(b"")
+    body.append(audio_data)
+
+    # Call ID field (if provided)
+    if call_id:
+        body.append(f"--{boundary}".encode())
+        body.append(
+            b'Content-Disposition: form-data; name="call_id"'
+        )
+        body.append(b"")
+        body.append(call_id.encode())
+
+    body.append(f"--{boundary}--".encode())
+    body.append(b"")
+
+    body_bytes = b"\r\n".join(body)
+
+    url = AMD_SERVICE_URL
+    if call_id:
+        url += f"?call_id={call_id}"
+
+    req = urllib.request.Request(
+        url,
+        data=body_bytes,
+        headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+        method="POST",
+    )
+
+    response = urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS)
+    return json.loads(response.read().decode())
+
+
+def main():
+    agi = AGI()
+    call_id = agi.get_variable("UNIQUEID") or "unknown"
+    agi.verbose(f"AI AMD: Starting classification for call {call_id}")
+
+    start_time = time.time()
+
+    # Default values (safe fallback = treat as HUMAN)
+    result = "NOTSURE"
+    confidence = 0.0
+    transcript = ""
+
+    try:
+        # Record first N seconds of audio
+        tmp_dir = tempfile.mkdtemp(prefix="amd_")
+        record_path = os.path.join(tmp_dir, "amd_audio")
+        wav_file = record_path + ".wav"
+
+        agi.verbose(f"AI AMD: Recording {RECORD_DURATION}s of audio...")
+        record_timeout_ms = RECORD_DURATION * 1000
+        agi.record_file(
+            record_path,
+            fmt=RECORD_FORMAT,
+            timeout_ms=record_timeout_ms,
+            silence_seconds=RECORD_SILENCE,
+        )
+
+        # Verify recording exists and has data
+        if not os.path.exists(wav_file):
+            agi.verbose("AI AMD: Recording file not created — defaulting to NOTSURE")
+            raise FileNotFoundError("Recording not created")
+
+        file_size = os.path.getsize(wav_file)
+        if file_size < 1000:  # Less than 1KB = probably empty
+            agi.verbose(f"AI AMD: Recording too small ({file_size} bytes) — defaulting to NOTSURE")
+            raise ValueError("Recording too small")
+
+        # Send to AMD service
+        agi.verbose("AI AMD: Sending to classification service...")
+
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                amd_result = send_to_amd_service(wav_file, call_id)
+                result = amd_result.get("result", "NOTSURE")
+                confidence = amd_result.get("confidence", 0.0)
+                transcript = amd_result.get("transcript", "")
+                break
+            except (urllib.error.URLError, urllib.error.HTTPError) as e:
+                if attempt < MAX_RETRIES:
+                    agi.verbose(f"AI AMD: Attempt {attempt + 1} failed, retrying: {e}")
+                    time.sleep(0.5)
+                else:
+                    agi.verbose(f"AI AMD: All attempts failed: {e}")
+                    raise
+
+        # Clean up temp files
+        try:
+            os.unlink(wav_file)
+            os.rmdir(tmp_dir)
+        except OSError:
+            pass
+
+    except Exception as e:
+        agi.verbose(f"AI AMD: Error — {e} — defaulting to NOTSURE (route to agent)")
+        result = "NOTSURE"
+        confidence = 0.0
+        transcript = ""
+
+    elapsed_ms = int((time.time() - start_time) * 1000)
+
+    # Set channel variables for dialplan
+    agi.set_variable("AMDRESULT", result)
+    agi.set_variable("AMDCONFIDENCE", str(round(confidence, 4)))
+    agi.set_variable("AMDTRANSCRIPT", transcript[:200])  # Truncate for safety
+    agi.set_variable("AMDTIME", str(elapsed_ms))
+
+    agi.verbose(
+        f"AI AMD: result={result} confidence={confidence:.3f} "
+        f"time={elapsed_ms}ms transcript='{transcript[:60]}'"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,18 @@
+# Conference monitor cron entries (add with crontab -e)
+# Runs the monitor every 5 seconds using the cron sleep trick.
+# For most deployments every 10 seconds (6 lines) is sufficient.
+* * * * * /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 5 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 10 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 15 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 20 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 25 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 30 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 35 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 40 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 45 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 50 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+* * * * * sleep 55 && /usr/bin/php /usr/local/bin/conference_monitor.php >> /var/log/conference_monitor.log 2>&1
+
+# Clean up monitor logs older than 90 days (daily at 3 AM)
+0 3 * * * mysql -u YOUR_DB_USER -pYOUR_DB_PASS asterisk -e "DELETE FROM conference_monitor_log WHERE created_at < NOW() - INTERVAL 90 DAY;"

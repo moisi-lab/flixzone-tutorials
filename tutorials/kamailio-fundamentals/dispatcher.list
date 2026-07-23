@@ -1,0 +1,9 @@
+# Format: setid destination flags priority attrs
+# Set 1: Asterisk backends
+1 sip:10.0.0.10:5060 0 0 weight=50;duid=ast1
+1 sip:10.0.0.11:5060 0 0 weight=30;duid=ast2
+1 sip:10.0.0.12:5060 0 0 weight=20;duid=ast3
+
+# Set 2: Media servers (priority failover)
+2 sip:10.0.0.20:5060 0 0 duid=media1
+2 sip:10.0.0.21:5060 0 1 duid=media2

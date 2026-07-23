@@ -1,0 +1,12 @@
+[Unit]
+Description=heplify SIP Capture Agent
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/heplify -hs YOUR_MONITORING_SERVER:9060 -i any -dim "OPTIONS,NOTIFY" -e
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

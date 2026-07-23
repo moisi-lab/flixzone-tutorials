@@ -1,0 +1,25 @@
+# /etc/systemd/system/call-dashboard.service
+[Unit]
+Description=Call Monitor WebSocket Dashboard
+After=network.target redis-server.service
+Requires=redis-server.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/call-monitor
+Environment=SERVER_HOST=0.0.0.0
+Environment=SERVER_PORT=8095
+Environment=AUTH_TOKEN=your-secret-token-change-me
+Environment=REDIS_URL=redis://127.0.0.1:6379/0
+ExecStart=/opt/call-monitor/venv/bin/python -u websocket_server.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+CPUQuota=100%
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

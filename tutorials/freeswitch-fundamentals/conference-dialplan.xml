@@ -1,0 +1,49 @@
+<!-- ============================================ -->
+<!-- CONFERENCE ROOMS                             -->
+<!-- ============================================ -->
+
+<!-- Standard conference rooms: dial 3001-3099 -->
+<extension name="conference_standard">
+  <condition field="destination_number" expression="^(30[0-9]{2})$">
+    <action application="answer"/>
+    <action application="sleep" data="500"/>
+    <action application="conference" data="room_$1@default"/>
+  </condition>
+</extension>
+
+<!-- PIN-protected conference rooms: dial 3100-3199 -->
+<extension name="conference_secure">
+  <condition field="destination_number" expression="^(31[0-9]{2})$">
+    <action application="answer"/>
+    <action application="sleep" data="500"/>
+    <action application="conference" data="room_$1@secure"/>
+  </condition>
+</extension>
+
+<!-- Moderator entry: dial 3200 + room number (e.g., 32003001 for room 3001) -->
+<extension name="conference_moderator">
+  <condition field="destination_number" expression="^3200(30[0-9]{2})$">
+    <action application="answer"/>
+    <action application="sleep" data="500"/>
+    <action application="set" data="conference_member_flags=moderator"/>
+    <action application="conference" data="room_$1@default+flags{moderator}"/>
+  </condition>
+</extension>
+
+<!-- Webinar rooms: dial 3300-3399 (listeners muted) -->
+<extension name="conference_webinar">
+  <condition field="destination_number" expression="^(33[0-9]{2})$">
+    <action application="answer"/>
+    <action application="sleep" data="500"/>
+    <action application="conference" data="webinar_$1@webinar"/>
+  </condition>
+</extension>
+
+<!-- Webinar presenter: dial 3400 + room number -->
+<extension name="conference_webinar_presenter">
+  <condition field="destination_number" expression="^3400(33[0-9]{2})$">
+    <action application="answer"/>
+    <action application="sleep" data="500"/>
+    <action application="conference" data="webinar_$1@webinar+flags{moderator}"/>
+  </condition>
+</extension>

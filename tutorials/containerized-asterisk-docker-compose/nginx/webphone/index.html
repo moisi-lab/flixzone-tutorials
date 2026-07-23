@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web Phone</title>
+    <script src="https://unpkg.com/sip.js@0.21.2/lib/platform/web/sip.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; background: #1a1a2e;
+        }
+        .phone {
+            background: #16213e; border-radius: 20px; padding: 30px;
+            width: 320px; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        .display {
+            background: #0f3460; border-radius: 10px; padding: 15px;
+            margin-bottom: 20px; text-align: center;
+        }
+        .display .number {
+            color: #e94560; font-size: 24px; font-weight: bold;
+            min-height: 36px; word-break: break-all;
+        }
+        .display .status {
+            color: #a0a0a0; font-size: 12px; margin-top: 5px;
+        }
+        .keypad {
+            display: grid; grid-template-columns: repeat(3, 1fr);
+            gap: 10px; margin-bottom: 20px;
+        }
+        .key {
+            background: #0f3460; border: none; color: white;
+            font-size: 22px; padding: 18px; border-radius: 10px;
+            cursor: pointer; transition: background 0.2s;
+        }
+        .key:hover { background: #1a5276; }
+        .key:active { background: #e94560; }
+        .key .sub { display: block; font-size: 10px; color: #666; }
+        .actions { display: flex; gap: 10px; }
+        .btn {
+            flex: 1; padding: 15px; border: none; border-radius: 10px;
+            font-size: 16px; font-weight: bold; cursor: pointer;
+        }
+        .btn-call { background: #27ae60; color: white; }
+        .btn-call:hover { background: #2ecc71; }
+        .btn-hangup { background: #e74c3c; color: white; }
+        .btn-hangup:hover { background: #c0392b; }
+        .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .config {
+            margin-top: 15px; padding-top: 15px;
+            border-top: 1px solid #0f3460;
+        }
+        .config input {
+            width: 100%; padding: 8px; margin: 3px 0;
+            background: #0f3460; border: 1px solid #1a5276;
+            color: white; border-radius: 5px; font-size: 12px;
+        }
+        .config label { color: #666; font-size: 11px; }
+        .config button {
+            width: 100%; padding: 10px; margin-top: 8px;
+            background: #3498db; color: white; border: none;
+            border-radius: 5px; cursor: pointer; font-size: 13px;
+        }
+        audio { display: none; }
+    </style>
+</head>
+<body>
+    <div class="phone">
+        <div class="display">
+            <div class="number" id="display">Ready</div>
+            <div class="status" id="status">Not registered</div>
+        </div>
+
+        <div class="keypad">
+            <button class="key" onclick="press('1')">1<span class="sub">&nbsp;</span></button>
+            <button class="key" onclick="press('2')">2<span class="sub">ABC</span></button>
+            <button class="key" onclick="press('3')">3<span class="sub">DEF</span></button>
+            <button class="key" onclick="press('4')">4<span class="sub">GHI</span></button>
+            <button class="key" onclick="press('5')">5<span class="sub">JKL</span></button>
+            <button class="key" onclick="press('6')">6<span class="sub">MNO</span></button>
+            <button class="key" onclick="press('7')">7<span class="sub">PQRS</span></button>
+            <button class="key" onclick="press('8')">8<span class="sub">TUV</span></button>
+            <button class="key" onclick="press('9')">9<span class="sub">WXYZ</span></button>
+            <button class="key" onclick="press('*')">*</button>
+            <button class="key" onclick="press('0')">0<span class="sub">+</span></button>
+            <button class="key" onclick="press('#')">#</button>
+        </div>
+
+        <div class="actions">
+            <button class="btn btn-call" id="btnCall" onclick="makeCall()">Call</button>
+            <button class="btn btn-hangup" id="btnHangup" onclick="hangUp()" disabled>Hang Up</button>
+        </div>
+
+        <div class="config" id="configPanel">
+            <label>Server (WSS URL)</label>
+            <input id="cfgServer" value="wss://YOUR_DOMAIN/ws" placeholder="wss://pbx.example.com/ws">
+            <label>Extension</label>
+            <input id="cfgExt" value="1010" placeholder="1010">
+            <label>Password</label>
+            <input id="cfgPass" type="password" value="" placeholder="SIP password">
+            <label>TURN Server</label>
+            <input id="cfgTurn" value="turn:YOUR_DOMAIN:3478" placeholder="turn:example.com:3478">
+            <label>TURN Password</label>
+            <input id="cfgTurnPass" type="password" value="" placeholder="TURN shared secret">
+            <button onclick="register()">Register</button>
+        </div>
+
+        <audio id="remoteAudio" autoplay></audio>
+        <audio id="localAudio" autoplay muted></audio>
+    </div>
+
+    <script>
+    let userAgent = null;
+    let currentSession = null;
+    let dialedNumber = '';
+
+    const display = document.getElementById('display');
+    const status = document.getElementById('status');
+    const btnCall = document.getElementById('btnCall');
+    const btnHangup = document.getElementById('btnHangup');
+
+    function press(digit) {
+        dialedNumber += digit;
+        display.textContent = dialedNumber;
+        // Send DTMF if in-call
+        if (currentSession) {
+            currentSession.sessionDescriptionHandler
+                .sendDtmf(digit);
+        }
+    }
+
+    function setStatus(text, isError = false) {
+        status.textContent = text;
+        status.style.color = isError ? '#e74c3c' : '#a0a0a0';
+    }
+
+    function register() {
+        const server = document.getElementById('cfgServer').value;
+        const ext = document.getElementById('cfgExt').value;
+        const pass = document.getElementById('cfgPass').value;
+        const turnServer = document.getElementById('cfgTurn').value;
+        const turnPass = document.getElementById('cfgTurnPass').value;
+
+        // Extract domain from WSS URL
+        const domain = new URL(server).hostname;
+
+        setStatus('Registering...');
+
+        const transportOptions = {
+            server: server,
+            keepAliveInterval: 30,
+        };
+
+        const uri = SIP.UserAgent.makeURI(`sip:${ext}@${domain}`);
+
+        const userAgentOptions = {
+            authorizationPassword: pass,
+            authorizationUsername: ext,
+            transportOptions: transportOptions,
+            uri: uri,
+            sessionDescriptionHandlerFactoryOptions: {
+                peerConnectionConfiguration: {
+                    iceServers: [
+                        { urls: 'stun:stun.l.google.com:19302' },
+                        {
+                            urls: turnServer,
+                            username: 'webrtc',
+                            credential: turnPass,
+                        }
+                    ]
+                }
+            },
+            delegate: {
+                onInvite: handleIncomingCall,
+            }
+        };
+
+        userAgent = new SIP.UserAgent(userAgentOptions);
+
+        const registerer = new SIP.Registerer(userAgent);
+
+        userAgent.start().then(() => {
+            registerer.register();
+            setStatus(`Registered as ${ext}`);
+            document.getElementById('configPanel').style.display = 'none';
+        }).catch(err => {
+            setStatus(`Registration failed: ${err.message}`, true);
+            console.error('Registration error:', err);
+        });
+    }
+
+    function handleIncomingCall(invitation) {
+        const caller = invitation.remoteIdentity.displayName ||
+                       invitation.remoteIdentity.uri.user || 'Unknown';
+        display.textContent = `Incoming: ${caller}`;
+        setStatus('Ringing...');
+
+        // Auto-answer (in production, show accept/reject buttons)
+        currentSession = invitation;
+        setupSessionHandlers(invitation);
+
+        invitation.accept({
+            sessionDescriptionHandlerOptions: {
+                constraints: { audio: true, video: false }
+            }
+        });
+
+        btnCall.disabled = true;
+        btnHangup.disabled = false;
+    }
+
+    function makeCall() {
+        if (!userAgent || !dialedNumber) return;
+
+        const domain = userAgent.configuration.uri.host;
+        const target = SIP.UserAgent.makeURI(`sip:${dialedNumber}@${domain}`);
+
+        setStatus(`Calling ${dialedNumber}...`);
+
+        const inviter = new SIP.Inviter(userAgent, target, {
+            sessionDescriptionHandlerOptions: {
+                constraints: { audio: true, video: false }
+            }
+        });
+
+        currentSession = inviter;
+        setupSessionHandlers(inviter);
+
+        inviter.invite();
+
+        btnCall.disabled = true;
+        btnHangup.disabled = false;
+    }
+
+    function setupSessionHandlers(session) {
+        session.stateChange.addListener((state) => {
+            switch (state) {
+                case SIP.SessionState.Establishing:
+                    setStatus('Connecting...');
+                    break;
+                case SIP.SessionState.Established:
+                    setStatus('In Call');
+                    // Attach remote audio
+                    const remoteStream = new MediaStream();
+                    session.sessionDescriptionHandler
+                        .peerConnection.getReceivers()
+                        .forEach(receiver => {
+                            if (receiver.track) {
+                                remoteStream.addTrack(receiver.track);
+                            }
+                        });
+                    document.getElementById('remoteAudio').srcObject = remoteStream;
+                    break;
+                case SIP.SessionState.Terminated:
+                    setStatus('Call Ended');
+                    display.textContent = 'Ready';
+                    currentSession = null;
+                    dialedNumber = '';
+                    btnCall.disabled = false;
+                    btnHangup.disabled = true;
+                    break;
+            }
+        });
+    }
+
+    function hangUp() {
+        if (!currentSession) return;
+
+        switch (currentSession.state) {
+            case SIP.SessionState.Initial:
+            case SIP.SessionState.Establishing:
+                currentSession.cancel();
+                break;
+            case SIP.SessionState.Established:
+                currentSession.bye();
+                break;
+        }
+
+        currentSession = null;
+        dialedNumber = '';
+        display.textContent = 'Ready';
+        setStatus('Ready');
+        btnCall.disabled = false;
+        btnHangup.disabled = true;
+    }
+
+    // Clear display on double-click
+    display.addEventListener('dblclick', () => {
+        dialedNumber = '';
+        display.textContent = 'Ready';
+    });
+    </script>
+</body>
+</html>

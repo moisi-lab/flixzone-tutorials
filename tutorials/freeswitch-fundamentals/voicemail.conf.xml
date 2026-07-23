@@ -1,0 +1,61 @@
+<configuration name="voicemail.conf" description="Voicemail">
+  <settings>
+  </settings>
+
+  <profiles>
+    <profile name="default">
+      <!-- Storage -->
+      <param name="file-extension" value="wav"/>
+      <param name="record-silence-threshold" value="200"/>
+      <param name="record-silence-hits" value="5"/>
+      <param name="max-record-len" value="300"/>
+      <param name="max-retries" value="3"/>
+
+      <!-- Greeting -->
+      <param name="terminator-key" value="#"/>
+      <param name="play-new-messages-key" value="1"/>
+      <param name="play-saved-messages-key" value="2"/>
+
+      <!-- Message controls (during playback) -->
+      <param name="skip-greet-key" value="#"/>
+      <param name="config-menu-key" value="5"/>
+      <param name="record-greeting-key" value="1"/>
+      <param name="choose-greeting-key" value="2"/>
+      <param name="change-pass-key" value="6"/>
+
+      <!-- Playback controls -->
+      <param name="listen-key" value="1"/>
+      <param name="save-key" value="2"/>
+      <param name="delete-key" value="7"/>
+      <param name="forward-key" value="8"/>
+      <param name="repeat-key" value="0"/>
+
+      <!-- Notification -->
+      <param name="notify-mailto" value=""/>
+      <param name="notify-email-body" value="You have a new voicemail from ${caller_id_number} (${caller_id_name}). The message is ${message_len} seconds long."/>
+      <param name="notify-email-subject" value="New voicemail from ${caller_id_number}"/>
+
+      <!-- Email with attachment -->
+      <param name="email-from" value="voicemail@YOUR_DOMAIN"/>
+      <param name="email-body" value="You have a new voicemail.\n\nFrom: ${caller_id_name} (${caller_id_number})\nDate: ${left_epoch}\nDuration: ${message_len} seconds\n\nThe recording is attached."/>
+      <param name="email-subject" value="[Voicemail] New message from ${caller_id_number}"/>
+
+      <!-- Attach the recording to the email -->
+      <param name="vm-email-all-messages" value="true"/>
+      <!-- Delete from server after emailing (set false to keep) -->
+      <param name="vm-delete-file" value="false"/>
+      <!-- Keep the message as new after emailing -->
+      <param name="vm-keep-local-after-email" value="true"/>
+
+      <!-- MWI (Message Waiting Indicator — lights up the phone's voicemail LED) -->
+      <param name="vm-message-ext" value="wav"/>
+
+      <!-- Storage location -->
+      <param name="storage-dir" value="$${storage_dir}/voicemail/default"/>
+
+      <!-- Operator extension (press 0 during greeting) -->
+      <param name="operator-extension" value="operator XML default"/>
+      <param name="operator-key" value="0"/>
+    </profile>
+  </profiles>
+</configuration>

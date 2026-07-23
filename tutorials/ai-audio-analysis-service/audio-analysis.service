@@ -1,0 +1,17 @@
+[Unit]
+Description=Audio Quality Analysis Service (FastAPI)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/audio-analysis
+ExecStart=/opt/audio-analysis/venv/bin/python3 -m uvicorn \
+    service:app --host 0.0.0.0 --port 8084 --workers 1
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/audio-analysis/service.log
+StandardError=append:/opt/audio-analysis/service.log
+
+[Install]
+WantedBy=multi-user.target

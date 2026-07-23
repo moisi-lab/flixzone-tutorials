@@ -1,0 +1,46 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /var/lib/promtail/positions.yaml
+
+clients:
+  - url: http://YOUR_MONITORING_SERVER:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: asterisk_messages
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: asterisk
+          server: YOUR_SERVER_LABEL
+          logtype: messages
+          __path__: /var/log/asterisk/messages
+
+  - job_name: asterisk_full
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: asterisk
+          server: YOUR_SERVER_LABEL
+          logtype: full
+          __path__: /var/log/asterisk/full
+
+  - job_name: vicidial
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: vicidial
+          server: YOUR_SERVER_LABEL
+          logtype: vicidial
+          __path__: /var/log/astguiclient/*.log
+
+  - job_name: syslog
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: syslog
+          server: YOUR_SERVER_LABEL
+          logtype: syslog
+          __path__: /var/log/messages

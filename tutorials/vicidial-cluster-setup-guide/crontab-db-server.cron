@@ -1,0 +1,45 @@
+### ==========================================================
+### CRON JOBS FOR DATABASE SERVER ONLY
+### ==========================================================
+
+### Keepalive -- runs VARactive_keepalives processes
+### On DB-only server with X, this is a no-op but keep it for consistency
+* * * * * /usr/share/astguiclient/ADMIN_keepalive_ALL.pl
+
+### ViciDial Hopper -- MUST run on exactly ONE server
+### Populates the lead hopper for auto-dialing
+* * * * * /usr/share/astguiclient/AST_VDhopper.pl -q
+
+### Adjust GMT offsets on leads
+1 1,7 * * * /usr/share/astguiclient/ADMIN_adjust_GMTnow_on_leads.pl --debug --list-settings
+
+### Database optimization (runs during off-hours)
+3 1 * * * /usr/share/astguiclient/AST_DB_optimize.pl
+
+### Agent time log reports
+2 0 * * 0 /usr/share/astguiclient/AST_agent_week.pl
+22 0 * * * /usr/share/astguiclient/AST_agent_day.pl
+
+### Archive old log tables daily (high-volume systems)
+20 1 * * * /usr/share/astguiclient/ADMIN_archive_log_tables.pl --daily
+
+### Clean up dead callbacks
+25 0 * * * /usr/share/astguiclient/AST_DB_dead_cb_purge.pl --purge-non-cb --quiet
+
+### Flush queue DB table every hour
+11 * * * * /usr/share/astguiclient/AST_flush_DBqueue.pl -q
+
+### Reset temporary info tables
+2 1 * * * /usr/share/astguiclient/AST_reset_mysql_vars.pl
+
+### Fix agent log once per hour and full day at night
+33 * * * * /usr/share/astguiclient/AST_cleanup_agent_log.pl
+50 0 * * * /usr/share/astguiclient/AST_cleanup_agent_log.pl --last-24hours
+
+### Compress and rotate astguiclient logs
+25 2 * * * /usr/bin/find /var/log/astguiclient -maxdepth 1 -type f -mtime +1 -print | grep -v \.xz | xargs xz -9 >/dev/null 2>&1
+28 0 * * * /usr/bin/find /var/log/astguiclient -maxdepth 1 -type f -mtime +30 -print | xargs rm -f
+
+### Email processing -- MUST run on exactly ONE server
+### Uncomment if using inbound email features
+#* * * * * /usr/share/astguiclient/AST_inbound_email_parser.pl

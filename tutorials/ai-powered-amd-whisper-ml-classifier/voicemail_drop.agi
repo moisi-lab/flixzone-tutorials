@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""
+Voicemail Drop AGI Script
+
+Waits for the voicemail greeting to end, detects the beep,
+then plays a pre-recorded message and hangs up.
+
+Channel variables read:
+    CAMPAIGN_ID    - Campaign ID (for selecting the VM drop message)
+    VM_MESSAGE     - Specific message file to play (overrides campaign default)
+
+Usage in dialplan:
+    exten => s,n,AGI(voicemail_drop.agi)
+"""
+
+import sys
+import os
+import time
+import struct
+import math
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+# Directory containing voicemail drop recordings (WAV, 8kHz mono)
+VM_MESSAGES_DIR = "/var/lib/asterisk/sounds/vmdrop"
+
+# Default message if no campaign-specific one exists
+DEFAULT_MESSAGE = "default_vmdrop"
+
+# Beep detection parameters
+BEEP_MIN_FREQ = 800       # Hz — minimum frequency to consider a beep
+BEEP_MAX_FREQ = 2500      # Hz — maximum frequency to consider a beep
+BEEP_MIN_DURATION = 0.1   # Seconds — minimum beep length
+BEEP_MAX_DURATION = 1.5   # Seconds — maximum beep length
+BEEP_ENERGY_THRESHOLD = 0.02  # Minimum energy to detect beep
+
+# Timing
+MAX_WAIT_GREETING = 30    # Seconds — max time to wait for greeting to finish
+SILENCE_AFTER_GREETING = 0.5  # Seconds of silence after greeting (before beep)
+POST_BEEP_DELAY = 0.3     # Seconds to wait after beep before playing
+
+
+# ---------------------------------------------------------------------------
+# AGI interface
+# ---------------------------------------------------------------------------
+class AGI:
+    def __init__(self):
+        self.env = {}
+        self._read_env()
+
+    def _read_env(self):
+        while True:
+            line = sys.stdin.readline().strip()
+            if not line:
+                break
+            if ":" in line:
+                key, _, value = line.partition(":")
+                self.env[key.strip()] = value.strip()
+
+    def execute(self, command):
+        sys.stdout.write(f"{command}\n")
+        sys.stdout.flush()
+        return sys.stdin.readline().strip()
+
+    def verbose(self, msg, level=1):
+        self.execute(f'VERBOSE "{msg}" {level}')
+
+    def set_variable(self, name, value):
+        self.execute(f'SET VARIABLE {name} "{value}"')
+
+    def get_variable(self, name):
+        result = self.execute(f"GET VARIABLE {name}")
+        if "(" in result and ")" in result:
+            return result.split("(")[1].split(")")[0]
+        return ""
+
+    def stream_file(self, filename, escape_digits=""):
+        """Play an audio file."""
+        return self.execute(f'STREAM FILE "{filename}" "{escape_digits}"')
+
+    def wait_for_digit(self, timeout_ms):
+        """Wait for a DTMF digit (used for timing)."""
+        return self.execute(f"WAIT FOR DIGIT {timeout_ms}")
+
+    def channel_status(self):
+        """Check if channel is still up."""
+        result = self.execute("CHANNEL STATUS")
+        # 200 result=6 means channel is up
+        try:
+            code = int(result.split("=")[1].split(" ")[0])
+            return code
+        except (IndexError, ValueError):
+            return -1
+
+    def get_data(self, filename, timeout_ms=0, max_digits=0):
+        """Play file and wait — useful for waiting with audio monitoring."""
+        return self.execute(f'GET DATA "{filename}" {timeout_ms} {max_digits}')
+
+
+def select_vm_message(agi):
+    """Select the voicemail drop message to play."""
+    # Check for explicit message override
+    explicit = agi.get_variable("VM_MESSAGE")
+    if explicit:
+        path = os.path.join(VM_MESSAGES_DIR, explicit)
+        if os.path.exists(path + ".wav") or os.path.exists(path + ".sln"):
+            return path
+        agi.verbose(f"VM Drop: Explicit message not found: {explicit}")
+
+    # Check for campaign-specific message
+    campaign = agi.get_variable("CAMPAIGN_ID")
+    if campaign:
+        path = os.path.join(VM_MESSAGES_DIR, f"vmdrop_{campaign}")
+        if os.path.exists(path + ".wav") or os.path.exists(path + ".sln"):
+            return path
+        agi.verbose(f"VM Drop: No message for campaign {campaign}, using default")
+
+    # Fall back to default
+    return os.path.join(VM_MESSAGES_DIR, DEFAULT_MESSAGE)
+
+
+def wait_for_beep(agi, max_wait=30):
+    """
+    Wait for the voicemail greeting to finish and the beep to occur.
+
+    Strategy: Monitor for a period of silence (greeting ended) followed
+    by a brief tone burst (the beep). Since we cannot do real-time audio
+    analysis from standard AGI, we use a simpler timing-based approach:
+
+    1. Wait up to max_wait seconds
+    2. Use WaitForSilence (Asterisk application) to detect end of greeting
+    3. Then wait a short time for the beep to pass
+    """
+    # Use Asterisk's built-in silence detection
+    # WaitForSilence(silencereqd, iterations, timeout)
+    # Wait for 1000ms of silence, check once, timeout after max_wait seconds
+    agi.verbose("VM Drop: Waiting for greeting to end (silence detection)...")
+
+    # Execute WaitForSilence via EXEC
+    result = agi.execute(
+        f'EXEC WaitForSilence "1000|1|{max_wait}"'
+    )
+
+    agi.verbose(f"VM Drop: Silence detected (or timeout). Waiting for beep to pass...")
+
+    # After silence is detected, the beep typically follows within 0-2 seconds.
+    # Wait a short period for the beep to sound and finish.
+    time.sleep(1.5)
+
+    # Additional small delay to ensure beep has finished
+    time.sleep(POST_BEEP_DELAY)
+
+    agi.verbose("VM Drop: Beep window passed — ready to play message")
+    return True
+
+
+def main():
+    agi = AGI()
+    call_id = agi.get_variable("UNIQUEID") or "unknown"
+    agi.verbose(f"VM Drop: Starting for call {call_id}")
+
+    # Check channel is still up
+    status = agi.channel_status()
+    if status != 6:  # 6 = channel is up
+        agi.verbose(f"VM Drop: Channel not up (status={status}) — aborting")
+        return
+
+    # Select message to play
+    message_path = select_vm_message(agi)
+    agi.verbose(f"VM Drop: Selected message: {message_path}")
+
+    # Wait for the beep
+    beep_detected = wait_for_beep(agi, MAX_WAIT_GREETING)
+
+    # Check channel is still up after waiting
+    status = agi.channel_status()
+    if status != 6:
+        agi.verbose("VM Drop: Channel dropped during greeting wait — aborting")
+        return
+
+    # Play the voicemail drop message
+    agi.verbose("VM Drop: Playing message...")
+    agi.stream_file(message_path)
+    agi.verbose(f"VM Drop: Message played for call {call_id}")
+
+    # Brief pause after message, then hangup
+    time.sleep(0.5)
+    agi.execute("HANGUP")
+
+
+if __name__ == "__main__":
+    main()

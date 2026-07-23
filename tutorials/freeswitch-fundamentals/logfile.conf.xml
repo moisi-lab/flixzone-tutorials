@@ -1,0 +1,28 @@
+<configuration name="logfile.conf" description="File Logging">
+  <settings>
+    <param name="rotate-on-hup" value="true"/>
+  </settings>
+
+  <profiles>
+    <profile name="default">
+      <settings>
+        <param name="logfile" value="/var/log/freeswitch/freeswitch.log"/>
+
+        <!-- Rotate every 10MB -->
+        <param name="rollover" value="10485760"/>
+
+        <!-- Log level: DEBUG, INFO, NOTICE, WARNING, ERR, CRIT, ALERT -->
+        <param name="log-event" value="false"/>
+      </settings>
+
+      <mappings>
+        <!-- What to log — set level per module -->
+        <map name="all" value="info,warning,err,crit,alert"/>
+
+        <!-- Enable debug for specific modules when troubleshooting -->
+        <!-- <map name="mod_sofia" value="debug,info,warning,err"/> -->
+        <!-- <map name="mod_dptools" value="debug,info,warning,err"/> -->
+      </mappings>
+    </profile>
+  </profiles>
+</configuration>

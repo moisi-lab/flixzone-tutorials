@@ -1,0 +1,8 @@
+[asterisk-connector]
+Description = MariaDB Asterisk Connection
+Driver = /usr/lib/x86_64-linux-gnu/odbc/libmaodbc.so
+Server = ${DB_HOST}
+Port = ${DB_PORT}
+Database = ${DB_NAME}
+Option = 3
+Socket =

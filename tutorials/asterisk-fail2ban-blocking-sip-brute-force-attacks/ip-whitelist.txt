@@ -1,0 +1,8 @@
+# Whitelist ViciDial internal IPs
+127.0.0.1
+192.168.1.0/24
+
+# Add your carrier IPs here (one per line)
+203.0.113.50
+203.0.113.51
+203.0.113.52

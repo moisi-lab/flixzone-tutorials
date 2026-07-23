@@ -1,0 +1,26 @@
+# /etc/systemd/system/call-sentiment.service
+[Unit]
+Description=Call Sentiment Analysis & Alert Service
+After=network.target redis-server.service
+Requires=redis-server.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/call-monitor
+Environment=SENTIMENT_ENGINE=vader
+Environment=REDIS_URL=redis://127.0.0.1:6379/0
+Environment=RESEND_API_KEY=
+Environment=SLACK_WEBHOOK_URL=
+ExecStart=/opt/call-monitor/venv/bin/python -u main_sentiment.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Sentiment analysis is lightweight
+CPUQuota=50%
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

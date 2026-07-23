@@ -1,0 +1,211 @@
+groups:
+  # ═══════════════════════════════════════════════════════════
+  # GROUP 1: SIP Trunk Health
+  # ═══════════════════════════════════════════════════════════
+  - name: trunk_alerts
+    rules:
+      # Alert when a SIP trunk (not an agent extension) goes UNREACHABLE.
+      # The regex filter peer!~"[0-9]+" excludes numeric SIP peers
+      # (agent softphones), which go offline normally when agents log out.
+      - alert: SIPTrunkDown
+        expr: asterisk_sip_peer_status{status!="OK",peer!~"[0-9]+"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "SIP trunk {{ $labels.peer }} DOWN on {{ $labels.server }}"
+          description: >-
+            Trunk {{ $labels.peer }} has been unreachable for more than 5 minutes.
+            Check provider status page, verify SIP credentials, and inspect
+            Asterisk logs for registration failures.
+
+      # High trunk latency degrades audio quality before the trunk
+      # fully drops. 500ms threshold gives early warning.
+      - alert: SIPTrunkHighLatency
+        expr: asterisk_sip_peer_latency_ms{peer!~"[0-9]+"} > 500
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SIP trunk {{ $labels.peer }} high latency on {{ $labels.server }}"
+          description: >-
+            Trunk {{ $labels.peer }} qualify latency is {{ $value }}ms (>500ms for 5 min).
+            This may cause choppy audio. Check network path and provider load.
+
+  # ═══════════════════════════════════════════════════════════
+  # GROUP 2: Call Activity
+  # ═══════════════════════════════════════════════════════════
+  - name: call_alerts
+    rules:
+      # If a server has zero active calls for 30 minutes during
+      # business hours, something is probably wrong.
+      - alert: NoActiveCalls
+        expr: asterisk_active_calls == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No active calls on {{ $labels.server }} for 30 minutes"
+          description: "Zero active calls. Check if dialer campaigns are running."
+
+      # A call lasting >2 hours is almost certainly a zombie conference
+      # (agent hung up but the bridge stayed open). These consume a
+      # channel and can block the agent from receiving new calls.
+      - alert: ZombieConference
+        expr: asterisk_agent_incall_duration_seconds > 7200
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Agent {{ $labels.agent }} stuck in call >2h on {{ $labels.server }}"
+          description: >-
+            Agent has been INCALL for {{ $value | humanizeDuration }}.
+            Possible zombie conference. Check with: asterisk -rx "confbridge list"
+
+  # ═══════════════════════════════════════════════════════════
+  # GROUP 3: Codec / Transcoding
+  # ═══════════════════════════════════════════════════════════
+  - name: codec_alerts
+    rules:
+      # Transcoding (e.g., G.729 → alaw) causes CPU load and can
+      # produce robotic-sounding audio. In a properly configured
+      # system, there should be zero transcoding.
+      - alert: ActiveTranscoding
+        expr: asterisk_transcoding_channels > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} channels transcoding on {{ $labels.server }}"
+          description: >-
+            Asterisk is actively transcoding {{ $value }} channels.
+            This causes CPU load and can degrade audio quality (robotic voice).
+            Ensure all trunks and endpoints use the same codec (usually alaw or ulaw).
+
+  # ═══════════════════════════════════════════════════════════
+  # GROUP 4: RTP Quality
+  # ═══════════════════════════════════════════════════════════
+  - name: rtp_alerts
+    rules:
+      # >5% packet loss means noticeably degraded call quality.
+      # At >10%, calls become unusable.
+      - alert: HighRTPPacketLoss
+        expr: asterisk_rtp_packet_loss_percent > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High RTP packet loss on {{ $labels.server }}"
+          description: "RTP packet loss is {{ $value }}% for peer {{ $labels.peer }}."
+
+  # ═══════════════════════════════════════════════════════════
+  # GROUP 5: System Resources
+  # ═══════════════════════════════════════════════════════════
+  - name: system_alerts
+    rules:
+      - alert: DiskSpaceHigh
+        expr: >-
+          (1 - node_filesystem_avail_bytes{mountpoint="/"}
+             / node_filesystem_size_bytes{mountpoint="/"}) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Disk usage >85% on {{ $labels.server }}'
+          description: 'Root filesystem is {{ $value | printf "%.1f" }}% full.'
+
+      - alert: CPUSustainedHigh
+        expr: >-
+          100 - (avg by(server)
+            (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU >90% sustained on {{ $labels.server }}"
+          description: "CPU usage has been above 90% for 10 minutes."
+
+      - alert: HighMemoryUsage
+        expr: >-
+          (1 - node_memory_MemAvailable_bytes
+             / node_memory_MemTotal_bytes) * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memory usage >90% on {{ $labels.server }}"
+          description: 'Memory usage is {{ $value | printf "%.1f" }}%.'
+
+      - alert: HighLoadAverage
+        expr: >-
+          node_load5
+          / count without(cpu, mode) (node_cpu_seconds_total{mode="idle"}) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High load average on {{ $labels.server }}"
+          description: '5-min load average is {{ $value | printf "%.1f" }}x CPU count.'
+
+  # ═══════════════════════════════════════════════════════════
+  # GROUP 6: Security
+  # ═══════════════════════════════════════════════════════════
+  - name: security_alerts
+    rules:
+      # >20 fail2ban bans in 5 minutes suggests a brute-force attack
+      # or a misconfigured SIP device flooding registrations.
+      - alert: Fail2banStorm
+        expr: increase(asterisk_fail2ban_bans_total[5m]) > 20
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fail2ban storm on {{ $labels.server }}"
+          description: ">20 bans in 5 minutes. Possible SIP brute-force attack."
+
+  # ═══════════════════════════════════════════════════════════
+  # GROUP 7: Agent Behavior
+  # ═══════════════════════════════════════════════════════════
+  - name: agent_alerts
+    rules:
+      # Agents paused for >2 hours are probably AFK without logging out.
+      # This is an operational issue, not a system failure.
+      - alert: AgentStuckPaused
+        expr: asterisk_agent_pause_duration_seconds > 7200
+        for: 1m
+        labels:
+          severity: info
+        annotations:
+          summary: "Agent {{ $labels.agent }} paused >2 hours on {{ $labels.server }}"
+          description: "Agent has been in PAUSED state for {{ $value | humanizeDuration }}."
+
+  # ═══════════════════════════════════════════════════════════
+  # GROUP 8: External Probe Failures
+  # ═══════════════════════════════════════════════════════════
+  - name: probe_alerts
+    rules:
+      # Catches SIP provider outages, server unreachability,
+      # and web UI failures -- anything the Blackbox Exporter probes.
+      - alert: EndpointDown
+        expr: probe_success == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Endpoint {{ $labels.instance }} unreachable"
+          description: >-
+            Blackbox probe to {{ $labels.instance }} has been failing for 5 minutes.
+            Check network connectivity and service status.
+
+      # Detects when Prometheus itself can't reach an exporter.
+      # This means metrics are stale and other alerts won't fire.
+      - alert: ScrapeFailing
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Scrape target {{ $labels.instance }} down"
+          description: >-
+            Prometheus cannot scrape {{ $labels.job }} target {{ $labels.instance }}.
+            All other alerts for this target are now blind.

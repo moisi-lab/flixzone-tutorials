@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebRTC Phone</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jssip/3.10.0/jssip.min.js"></script>
+</head>
+<body>
+    <h2>WebRTC SIP Phone</h2>
+    <div>
+        <input type="text" id="target" placeholder="Extension (e.g., 1002)" />
+        <button onclick="makeCall()">Call</button>
+        <button onclick="hangUp()">Hang Up</button>
+    </div>
+    <div id="status">Disconnected</div>
+    <audio id="remoteAudio" autoplay></audio>
+
+<script>
+// Configuration
+const socket = new JsSIP.WebSocketInterface('wss://YOUR_DOMAIN:8443');
+const configuration = {
+    sockets: [socket],
+    uri: 'sip:1001@YOUR_DOMAIN',
+    password: 'MySecurePass123',
+    display_name: 'Web User 1001',
+    register: true,
+    session_timers: false
+};
+
+// Create User Agent
+const ua = new JsSIP.UA(configuration);
+let currentSession = null;
+
+// Event handlers
+ua.on('connected', () => {
+    document.getElementById('status').textContent = 'Connected';
+});
+
+ua.on('registered', () => {
+    document.getElementById('status').textContent = 'Registered';
+});
+
+ua.on('registrationFailed', (e) => {
+    document.getElementById('status').textContent = 'Registration failed: ' + e.cause;
+});
+
+ua.on('newRTCSession', (data) => {
+    const session = data.session;
+    currentSession = session;
+
+    if (session.direction === 'incoming') {
+        document.getElementById('status').textContent = 'Incoming call from ' + session.remote_identity.uri;
+        // Auto-answer (or show accept/reject buttons)
+        session.answer({
+            mediaConstraints: { audio: true, video: false }
+        });
+    }
+
+    session.on('confirmed', () => {
+        document.getElementById('status').textContent = 'Call active';
+    });
+
+    session.on('ended', () => {
+        document.getElementById('status').textContent = 'Call ended';
+        currentSession = null;
+    });
+
+    session.on('failed', (e) => {
+        document.getElementById('status').textContent = 'Call failed: ' + e.cause;
+        currentSession = null;
+    });
+
+    session.on('peerconnection', (e) => {
+        e.peerconnection.ontrack = (event) => {
+            document.getElementById('remoteAudio').srcObject = event.streams[0];
+        };
+    });
+});
+
+// Start the User Agent
+ua.start();
+
+// Make a call
+function makeCall() {
+    const target = document.getElementById('target').value;
+    if (!target) return;
+
+    const options = {
+        mediaConstraints: { audio: true, video: false },
+        pcConfig: {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' }
+            ]
+        }
+    };
+
+    currentSession = ua.call('sip:' + target + '@YOUR_DOMAIN', options);
+}
+
+// Hang up
+function hangUp() {
+    if (currentSession) {
+        currentSession.terminate();
+    }
+}
+</script>
+</body>
+</html>

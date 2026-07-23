@@ -1,0 +1,18 @@
+# Fail2ban DEFAULT whitelist configuration
+# Install as: /etc/fail2ban/jail.local
+
+[DEFAULT]
+# Whitelist localhost
+ignoreip = 127.0.0.1/8 ::1
+           192.168.0.0/16
+           10.0.0.0/8
+           172.16.0.0/12
+
+# Add your carrier/provider IPs (replace with your actual IPs)
+# Example: Major carrier registration servers
+; ignoreip = 203.0.113.10 198.51.100.20 192.0.2.30
+
+# Destemail for notifications
+destemail = admin@yourdomain.com
+sendername = Fail2ban
+action = %(action_)s

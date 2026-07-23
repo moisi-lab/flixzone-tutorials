@@ -1,0 +1,10 @@
+<include>
+  <gateway name="ip_auth_provider">
+    <param name="username" value="not_used"/>
+    <param name="password" value="not_used"/>
+    <param name="realm" value="sip.provider.com"/>
+    <param name="proxy" value="sip.provider.com"/>
+    <param name="register" value="false"/>
+    <param name="caller-id-in-from" value="true"/>
+  </gateway>
+</include>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebRTC Phone</title>
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3/dist/jquery.min.js"></script>
+    <script src="verto-min.js"></script>
+</head>
+<body>
+    <h2>WebRTC Phone</h2>
+    <div>
+        <input type="text" id="number" placeholder="Enter number to call"/>
+        <button onclick="makeCall()">Call</button>
+        <button onclick="hangupCall()">Hangup</button>
+    </div>
+    <div id="status">Disconnected</div>
+    <audio id="remoteAudio" autoplay></audio>
+
+    <script>
+    var verto;
+    var currentCall = null;
+
+    // Connect to FreeSWITCH via Verto
+    $(document).ready(function() {
+        verto = new $.verto({
+            login: '1001@YOUR_SERVER_IP',
+            passwd: 'YOUR_EXTENSION_PASSWORD',
+            socketUrl: 'wss://YOUR_SERVER_IP:8082',
+            // ICE servers for NAT traversal
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' }
+            ],
+            deviceParams: {
+                useMic: true,
+                useSpeak: true
+            },
+            audioParams: {
+                googAutoGainControl: true,
+                googNoiseSuppression: true,
+                googEchoCancellation: true
+            }
+        }, {
+            onWSLogin: function(v, success) {
+                $('#status').text(success ? 'Connected' : 'Login Failed');
+            },
+            onDialogState: function(d) {
+                switch (d.state.name) {
+                    case 'trying':
+                        $('#status').text('Calling...');
+                        break;
+                    case 'ringing':
+                        $('#status').text('Ringing...');
+                        break;
+                    case 'active':
+                        $('#status').text('In Call');
+                        break;
+                    case 'hangup':
+                    case 'destroy':
+                        $('#status').text('Call Ended');
+                        currentCall = null;
+                        break;
+                }
+            }
+        });
+    });
+
+    function makeCall() {
+        var number = $('#number').val();
+        if (!number) return;
+
+        currentCall = verto.newCall({
+            destination_number: number,
+            caller_id_name: 'WebRTC User',
+            caller_id_number: '1001',
+            useVideo: false,
+            useStereo: false
+        });
+    }
+
+    function hangupCall() {
+        if (currentCall) {
+            currentCall.hangup();
+        }
+    }
+    </script>
+</body>
+</html>

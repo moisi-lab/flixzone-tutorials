@@ -1,0 +1,35 @@
+<include>
+  <context name="public">
+    <!-- Route DID +15551234567 to extension 1001 -->
+    <extension name="inbound_main">
+      <condition field="destination_number" expression="^(\+?1?5551234567)$">
+        <action application="set" data="domain_name=$${domain}"/>
+        <action application="transfer" data="1001 XML default"/>
+      </condition>
+    </extension>
+
+    <!-- Route DID +15559876543 to IVR -->
+    <extension name="inbound_ivr">
+      <condition field="destination_number" expression="^(\+?1?5559876543)$">
+        <action application="set" data="domain_name=$${domain}"/>
+        <action application="transfer" data="5000 XML default"/>
+      </condition>
+    </extension>
+
+    <!-- Route DID +15555551234 to ring group (sales) -->
+    <extension name="inbound_sales">
+      <condition field="destination_number" expression="^(\+?1?5555551234)$">
+        <action application="set" data="domain_name=$${domain}"/>
+        <action application="transfer" data="9001 XML default"/>
+      </condition>
+    </extension>
+
+    <!-- Catch-all: reject unknown DIDs -->
+    <extension name="public_reject">
+      <condition field="destination_number" expression="^(.*)$">
+        <action application="log" data="WARNING Rejecting unknown inbound DID: ${destination_number} from ${sip_from_uri}"/>
+        <action application="hangup" data="CALL_REJECTED"/>
+      </condition>
+    </extension>
+  </context>
+</include>

@@ -1,0 +1,44 @@
+# =============================================================================
+# Promtail Configuration - Ship Asterisk Logs to Loki
+# =============================================================================
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  # Point to your Loki instance
+  - url: http://YOUR_LOKI_HOST:3100/loki/api/v1/push
+
+scrape_configs:
+  # Asterisk messages log
+  - job_name: asterisk-messages
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: asterisk
+          host: asterisk-docker
+          __path__: /var/log/asterisk/messages
+    pipeline_stages:
+      - regex:
+          expression: '^\[(?P<timestamp>[^\]]+)\]\s+(?P<level>\w+)\[(?P<thread>\d+)\]\s+(?P<module>[^:]+):\s+(?P<message>.*)$'
+      - labels:
+          level:
+          module:
+      - timestamp:
+          source: timestamp
+          format: "2006-01-02 15:04:05.000"
+
+  # Asterisk security log
+  - job_name: asterisk-security
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: asterisk-security
+          host: asterisk-docker
+          __path__: /var/log/asterisk/security

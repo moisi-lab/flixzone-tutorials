@@ -1,0 +1,31 @@
+# /etc/systemd/system/call-transcription.service
+[Unit]
+Description=Call Transcription Service
+After=network.target redis-server.service
+Requires=redis-server.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/call-monitor
+Environment=TRANSCRIPTION_ENGINE=whisper
+Environment=WHISPER_MODEL=base
+Environment=WHISPER_DEVICE=cpu
+Environment=WHISPER_COMPUTE_TYPE=int8
+Environment=WHISPER_LANGUAGE=en
+Environment=SAMPLE_RATE=8000
+Environment=CHUNK_DURATION=5.0
+Environment=REDIS_URL=redis://127.0.0.1:6379/0
+ExecStart=/opt/call-monitor/venv/bin/python -u main_transcription.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Resource limits
+CPUQuota=200%
+MemoryMax=4G
+MemoryHigh=3G
+
+[Install]
+WantedBy=multi-user.target

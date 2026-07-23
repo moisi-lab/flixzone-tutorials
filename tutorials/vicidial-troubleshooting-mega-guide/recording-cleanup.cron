@@ -1,0 +1,12 @@
+# Permanent recording/log cleanup cron entries (crontab -e)
+### Delete ORIG wav files older than 7 days
+0 1 * * * find /var/spool/asterisk/monitorDONE/ORIG -type f -name "*.wav" -mtime +7 -delete
+
+### Delete MP3 recordings older than 90 days (adjust retention as needed)
+0 2 * * * find /var/spool/asterisk/monitorDONE/MP3 -type f -name "*.mp3" -mtime +90 -delete
+
+### Clean old astguiclient logs older than 2 days
+0 3 * * * find /var/log/astguiclient/ -type f -mtime +2 -delete
+
+### Rotate and clean Asterisk logs older than 7 days
+0 4 * * * find /var/log/asterisk/ -type f -mtime +7 -delete

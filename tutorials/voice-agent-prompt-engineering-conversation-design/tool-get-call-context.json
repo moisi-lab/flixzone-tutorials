@@ -1,0 +1,21 @@
+{
+    "type": "function",
+    "function": {
+        "name": "getCallContext",
+        "description": "Get company name, trade type, and caller details from the DID. Call this at the very start of every call before speaking.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "did_number": {
+                    "type": "string",
+                    "description": "The DID the customer dialed"
+                },
+                "caller_id": {
+                    "type": "string",
+                    "description": "The customer's phone number"
+                }
+            },
+            "required": ["did_number", "caller_id"]
+        }
+    }
+}

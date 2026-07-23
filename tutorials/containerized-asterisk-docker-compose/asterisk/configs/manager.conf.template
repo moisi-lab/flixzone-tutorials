@@ -1,0 +1,18 @@
+; =============================================================================
+; AMI (Asterisk Manager Interface) Configuration
+; Used by Prometheus exporter and management tools
+; =============================================================================
+
+[general]
+enabled = yes
+port = 5038
+bindaddr = 0.0.0.0
+
+[${AMI_USERNAME}]
+secret = ${AMI_PASSWORD}
+deny = 0.0.0.0/0.0.0.0
+permit = 127.0.0.1/255.255.255.0
+permit = 172.25.0.0/255.255.255.0
+read = system,call,log,command,agent,user,config,dtmf,reporting,cdr,dialplan
+write = system,call,command,originate,reporting
+writetimeout = 5000

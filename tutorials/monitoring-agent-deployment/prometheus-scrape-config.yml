@@ -1,0 +1,48 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # --- Prometheus self-monitoring ---
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # --- Node Exporter (system metrics per server) ---
+  - job_name: "node"
+    static_configs:
+      - targets: ["SERVER_A_IP:9100"]
+        labels:
+          server: "alpha"
+      - targets: ["SERVER_B_IP:9100"]
+        labels:
+          server: "bravo"
+      - targets: ["SERVER_C_IP:9100"]
+        labels:
+          server: "charlie"
+      - targets: ["SERVER_D_IP:9100"]
+        labels:
+          server: "delta"
+
+  # --- Asterisk Exporter (VoIP metrics per server) ---
+  - job_name: "asterisk"
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["SERVER_A_IP:9101"]
+        labels:
+          server: "alpha"
+      - targets: ["SERVER_B_IP:9101"]
+        labels:
+          server: "bravo"
+      - targets: ["SERVER_C_IP:9101"]
+        labels:
+          server: "charlie"
+      - targets: ["SERVER_D_IP:9101"]
+        labels:
+          server: "delta"
+
+  # --- heplify-server metrics (on the monitoring server itself) ---
+  - job_name: "heplify-server"
+    static_configs:
+      - targets: ["heplify-server:9096"]
+```
